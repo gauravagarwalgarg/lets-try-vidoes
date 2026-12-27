@@ -7,7 +7,7 @@
 
 ## 2. Whole-Body Acting & Physical Contact
 
-- **Act With the Whole Body**: Change head tilt, spine lean, arm reach, and weight-bearing leg stance together — never swap only a mouth sprite on a frozen statue.
+- **Act With the Whole Body**: Change head tilt, spine lean, arm reach, and weight-bearing leg stance together never swap only a mouth sprite on a frozen statue.
 - **True Prop Contact**: Make hands genuinely touch the keyboard, mouse, whiteboard, or held object. Plant feet cleanly on a shared baseline (`y_ground`) and keep stationary standing characters anchored at fixed `x` (never ice-skate sideways across frames).
 - **Clear Whitespace**: In hand-drawn paper styles, preserve `55%–65%` clean paper whitespace so the viewer's eye locks immediately onto the focal action.
 

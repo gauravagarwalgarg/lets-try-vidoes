@@ -56,7 +56,7 @@ flowchart TB
 
 | Principle | How It Is Enforced |
 |-----------|--------------------|
-| **Deterministic Time `f(t)`** | Scenes expose `window.__renderAtTime(t)` or frame-driven transforms — never `Math.random()` or wall-clock timers |
+| **Deterministic Time `f(t)`** | Scenes expose `window.__renderAtTime(t)` or frame-driven transforms never `Math.random()` or wall-clock timers |
 | **One Continuous Stage** | Explainers and stickman videos keep one continuous stage and subject-derived palette rather than slide-deck chrome |
 | **Dual-Aspect Native** | Layouts adapt cleanly to both `16:9` (`1920x1080`) and `9:16` (`1080x1920`) with Shorts UI safe zones |
 | **Multi-Beat Contact Sheet QA** | `inspect_render_qa` samples 6 beats (`3x2` sheet) + `ffprobe` so clipped or overlapping text is caught before final render |

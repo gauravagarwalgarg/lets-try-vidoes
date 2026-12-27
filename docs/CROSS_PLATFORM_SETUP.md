@@ -1,6 +1,6 @@
-# Cross-Platform Optimization (macOS & WSL2 Ubuntu — Pure Bash)
+# Cross-Platform Optimization (macOS & WSL2 Ubuntu Pure Bash)
 
-This harness is optimized for **macOS** (Apple Silicon / Intel), **native Linux**, and **WSL2 Ubuntu** — configured entirely from **bash**.
+This harness is optimized for **macOS** (Apple Silicon / Intel), **native Linux**, and **WSL2 Ubuntu** configured entirely from **bash**.
 
 ---
 

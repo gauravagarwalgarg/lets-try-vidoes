@@ -1,12 +1,12 @@
-# lets-try-vidoes — Portable 3D, Explainer & Stickman AI Video Harness
+# lets-try-vidoes Portable 3D, Explainer & Stickman AI Video Harness
 
 A first-principles, cross-platform AI harness for **Claude Code** and **Claude Desktop** (on **macOS**, **Linux**, and **WSL2 Ubuntu**) that turns a simple idea into a **rendered 3D / explainer / stickman MP4**, passes **multi-beat visual QA**, and outputs a **complete, copy-paste-ready YouTube upload package** (3 title variants, `<5000` char SEO description, `0:00` chapters, tags, and A/B thumbnail concepts).
 
 Built on four integrated skill layers plus a pure-Python MCP server:
-- **YouTube Growth & Scripting (`.claude/skills/youtube`)** — 14 sub-skills for channel audits, retention scripting, hooks, Shorts, thumbnails, SEO, and upload metadata packages.
-- **3D Motion Studio (`.claude/skills/motion-3d-studio`)** — code-driven 2D/3D video production across `HyperFrames`, `FFmpeg`, `Blender MCP`, `Three.js`, `Rapier`, `Theatre.js`, `Postprocessing`, `Tone.js`, `Remotion`, and `Manim`.
-- **Explainer Studio (`.claude/skills/explainer-studio`)** — one-stage continuity for 2.5D isometric builds, progressive diagrams, whiteboard draw-on, factual repo launch videos, wrapped batch recaps, and dual-aspect overlap QA.
-- **Stickman Studio (`.claude/skills/stickman-studio`)** — character-driven stickman & paper-grid explainers with word-onset visual pacing and `-14 LUFS` broadcast audio guidelines.
+- **YouTube Growth & Scripting (`.claude/skills/youtube`)** 14 sub-skills for channel audits, retention scripting, hooks, Shorts, thumbnails, SEO, and upload metadata packages.
+- **3D Motion Studio (`.claude/skills/motion-3d-studio`)** code-driven 2D/3D video production across `HyperFrames`, `FFmpeg`, `Blender MCP`, `Three.js`, `Rapier`, `Theatre.js`, `Postprocessing`, `Tone.js`, `Remotion`, and `Manim`.
+- **Explainer Studio (`.claude/skills/explainer-studio`)** one-stage continuity for 2.5D isometric builds, progressive diagrams, whiteboard draw-on, factual repo launch videos, wrapped batch recaps, and dual-aspect overlap QA.
+- **Stickman Studio (`.claude/skills/stickman-studio`)** character-driven stickman & paper-grid explainers with word-onset visual pacing and `-14 LUFS` broadcast audio guidelines.
 
 ---
 

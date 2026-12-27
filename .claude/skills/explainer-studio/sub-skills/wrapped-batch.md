@@ -4,7 +4,7 @@ Turn one parameterized `9:16` (`1080x1920`) template and a JSON/CSV data table i
 
 ## Two Non-Negotiables
 
-1. **100% Data-Driven**: Every headline, stat, rank list, accent color, and superlative comes from the row schema — never hardcoded.
+1. **100% Data-Driven**: Every headline, stat, rank list, accent color, and superlative comes from the row schema never hardcoded.
 2. **Screenshot-First Framing**: Every scene (`2.5–4.0s`) must read in under 2 seconds when paused on mobile.
 
 ## Rising-Payload Scene Grammar

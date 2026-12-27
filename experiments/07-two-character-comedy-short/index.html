@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>2-Character Comedy Short (Setup -> Escalation -> Punchline)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 1080px; height: 1920px; overflow: hidden; background: #FDFDFC; font-family: system-ui, -apple-system, sans-serif; }
+    canvas { display: block; width: 1080px; height: 1920px; }
+  </style>
+</head>
+<body>
+  <canvas id="stage" width="1080" height="1920"></canvas>
+  <script>
+    const canvas = document.getElementById('stage');
+    const ctx = canvas.getContext('2d');
+    const W = 1080, H = 1920, DURATION = 10.0;
+
+    function drawPaper() {
+      ctx.fillStyle = '#FDFDFC';
+      ctx.fillRect(0, 0, W, H);
+      ctx.strokeStyle = 'rgba(76, 90, 105, 0.045)';
+      ctx.lineWidth = 1;
+      for (let x = 0; x <= W; x += 64) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 1420); ctx.stroke(); }
+      for (let y = 0; y <= 1420; y += 64) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+      // Desk / floor baseline
+      ctx.strokeStyle = '#CBD5E1'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(80, 1180); ctx.lineTo(940, 1180); ctx.stroke();
+    }
+
+    function drawActor(x, groundY, opts) {
+      const { lean = 0, armR = 0.7, armL = 2.4, accent = '#2563EB', mood = 'calm', facing = 1, badge = '' } = opts;
+      ctx.save();
+      ctx.translate(x, groundY);
+      ctx.strokeStyle = '#1E293B';
+      ctx.fillStyle = '#FDFDFC';
+      ctx.lineWidth = 7;
+      ctx.lineCap = 'round';
+
+      // Planted feet
+      ctx.beginPath();
+      ctx.moveTo(-36, 0); ctx.lineTo(lean * 8, -135);
+      ctx.moveTo(36, 0); ctx.lineTo(lean * 8, -135);
+      ctx.stroke();
+
+      // Torso
+      const hx0 = lean * 8, hy0 = -135;
+      const sx = lean * 22, sy = -270;
+      ctx.beginPath(); ctx.moveTo(hx0, hy0); ctx.lineTo(sx, sy); ctx.stroke();
+
+      // Arms
+      ctx.beginPath();
+      ctx.moveTo(sx, sy + 14); ctx.lineTo(sx + Math.cos(armL) * 95, sy + 14 + Math.sin(armL) * 95);
+      ctx.moveTo(sx, sy + 14); ctx.lineTo(sx + Math.cos(armR) * 105, sy + 14 + Math.sin(armR) * 105);
+      ctx.stroke();
+
+      // Head
+      const hx = sx + lean * 6, hy = sy - 54;
+      ctx.beginPath(); ctx.arc(hx, hy, 48, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+      // Distinct character mark (cap / spiky hair)
+      ctx.strokeStyle = accent; ctx.lineWidth = 7;
+      ctx.beginPath();
+      if (badge === 'dev') {
+        // Minimalist cap brim
+        ctx.moveTo(hx - 40, hy - 28); ctx.lineTo(hx + 52 * facing, hy - 28);
+      } else {
+        // Two energetic hair tufts
+        ctx.moveTo(hx - 10, hy - 46); ctx.lineTo(hx - 20, hy - 74);
+        ctx.moveTo(hx + 8, hy - 46); ctx.lineTo(hx + 22, hy - 76);
+      }
+      ctx.stroke();
+
+      // Eyes & expressions
+      ctx.fillStyle = '#1E293B'; ctx.strokeStyle = '#1E293B'; ctx.lineWidth = 5;
+      const eyeOffset = 10 * facing;
+      if (mood === 'shock') {
+        ctx.beginPath(); ctx.arc(hx - 12 + eyeOffset, hy - 6, 11, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(hx + 16 + eyeOffset, hy - 6, 11, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(hx + eyeOffset, hy + 20, 10, 14, 0, 0, Math.PI * 2); ctx.stroke();
+      } else if (mood === 'proud' || mood === 'smug') {
+        ctx.beginPath(); ctx.ellipse(hx - 12 + eyeOffset, hy - 6, 4.5, 8, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(hx + 14 + eyeOffset, hy - 6, 4.5, 8, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(hx + eyeOffset, hy + 10, 16, 0.1 * Math.PI, 0.9 * Math.PI); ctx.stroke();
+      } else {
+        ctx.beginPath(); ctx.ellipse(hx - 12 + eyeOffset, hy - 6, 4.5, 8, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(hx + 14 + eyeOffset, hy - 6, 4.5, 8, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(hx - 10 + eyeOffset, hy + 16); ctx.lineTo(hx + 14 + eyeOffset, hy + 16); ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function drawBubble(x, y, speaker, line, accent) {
+      ctx.save();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 6;
+      const bw = 760, bh = 190;
+      ctx.beginPath();
+      ctx.roundRect(x, y, bw, bh, 26);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = accent;
+      ctx.font = '800 32px system-ui, sans-serif';
+      ctx.fillText(speaker, x + 36, y + 58);
+
+      ctx.fillStyle = '#0F172A';
+      ctx.font = '800 46px system-ui, sans-serif';
+      ctx.fillText(line, x + 36, y + 128);
+      ctx.restore();
+    }
+
+    window.__renderAtTime = function (tSec) {
+      const t = Math.max(0, Math.min(DURATION, tSec));
+      drawPaper();
+
+      if (t < 3.5) {
+        drawBubble(90, 260, 'DEV (2:00 AM)', 'Just fix ONE tiny bug.', '#2563EB');
+        drawActor(280, 1180, { lean: 0.25, armR: -0.2, accent: '#2563EB', mood: 'calm', facing: 1, badge: 'dev' });
+        drawActor(700, 1180, { lean: -0.15, armL: -2.2, accent: '#EF4444', mood: 'proud', facing: -1, badge: 'ai' });
+      } else if (t < 7.0) {
+        drawBubble(130, 260, 'AI AGENT', 'Rewrote 81 files + 3D engine!', '#EF4444');
+        drawActor(280, 1180, { lean: -0.45, armR: -1.1, armL: -2.1, accent: '#2563EB', mood: 'shock', facing: 1, badge: 'dev' });
+        drawActor(700, 1180, { lean: 0.1, armL: -2.5, armR: -0.6, accent: '#EF4444', mood: 'proud', facing: -1, badge: 'ai' });
+      } else {
+        drawBubble(90, 260, 'DEV (2:01 AM)', 'Wait... all tests pass?!', '#16A34A');
+        drawActor(280, 1180, { lean: 0.3, armR: -0.35, accent: '#2563EB', mood: 'smug', facing: 1, badge: 'dev' });
+        drawActor(700, 1180, { lean: -0.1, armL: 2.3, accent: '#EF4444', mood: 'proud', facing: -1, badge: 'ai' });
+        // Green pass badge
+        ctx.strokeStyle = '#16A34A'; ctx.lineWidth = 12;
+        ctx.beginPath(); ctx.moveTo(455, 760); ctx.lineTo(495, 805); ctx.lineTo(575, 705); ctx.stroke();
+      }
+    };
+
+    const start = performance.now();
+    function tick(now) {
+      if (!window.__manualMode) {
+        window.__renderAtTime(((now - start) / 1000) % DURATION);
+        requestAnimationFrame(tick);
+      }
+    }
+    requestAnimationFrame(tick);
+  </script>
+</body>
+</html>

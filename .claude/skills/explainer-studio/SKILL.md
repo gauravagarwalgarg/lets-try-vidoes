@@ -34,7 +34,7 @@ tools:
 
 ## Reference Files (Load On-Demand)
 
-- `references/readcheck-and-audio-qa.md` — Dual-aspect (`16:9` & `9:16`) bounding-box overlap check, blank-frame variance guard, and `-14 LUFS` sidechain audio mastering.
+- `references/readcheck-and-audio-qa.md` Dual-aspect (`16:9` & `9:16`) bounding-box overlap check, blank-frame variance guard, and `-14 LUFS` sidechain audio mastering.
 
 ## Core Narrative & Visual Rules
 

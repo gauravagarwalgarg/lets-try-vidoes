@@ -35,11 +35,11 @@ scripts/                            # Cross-platform bash bootstrap (bootstrap.s
 
 ## Primary Commands
 
-- `/harness` or `/make-video` — Run the full 6-stage pipeline from idea -> rendered MP4 -> YouTube package
-- `/studio toolset | spec | test-10s | threejs | blender | style | qa | package` — Motion 3D Studio sub-skills
-- `/explainer` — Isometric 2.5D, progressive diagrams, whiteboard scribe, repo launch, or wrapped batch
-- `/stickman` — Stickman character explainers (`paper-minimal`, `whiteboard-scribe`, `amber-noir`, `retro-crt`, `pixel-theater`)
-- `/youtube ideate | script | hook | shorts | thumbnail | seo | metadata | strategy | calendar | analyze | audit | competitor | repurpose | monetize` — YouTube growth sub-skills
+- `/harness` or `/make-video` Run the full 6-stage pipeline from idea -> rendered MP4 -> YouTube package
+- `/studio toolset | spec | test-10s | threejs | blender | style | qa | package` Motion 3D Studio sub-skills
+- `/explainer` Isometric 2.5D, progressive diagrams, whiteboard scribe, repo launch, or wrapped batch
+- `/stickman` Stickman character explainers (`paper-minimal`, `whiteboard-scribe`, `amber-noir`, `retro-crt`, `pixel-theater`)
+- `/youtube ideate | script | hook | shorts | thumbnail | seo | metadata | strategy | calendar | analyze | audit | competitor | repurpose | monetize` YouTube growth sub-skills
 
 ## Model Tip (Claude Code)
 

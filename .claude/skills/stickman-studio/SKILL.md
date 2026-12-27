@@ -32,8 +32,8 @@ tools:
 
 ## Reference Files (Load On-Demand)
 
-- `references/character-acting-guide.md` — Slender proportions, exaggerated readable expressions, prop contact, stationary planted feet, and word-onset cue alignment.
-- `references/style-presets.md` — Curated visual presets (Warm Paper Hand-Drawn, Dark Noir, Retro CRT, Pixel Theater, Whiteboard Scribe) with colors, typography, and caption rules.
+- `references/character-acting-guide.md` Slender proportions, exaggerated readable expressions, prop contact, stationary planted feet, and word-onset cue alignment.
+- `references/style-presets.md` Curated visual presets (Warm Paper Hand-Drawn, Dark Noir, Retro CRT, Pixel Theater, Whiteboard Scribe) with colors, typography, and caption rules.
 
 ## Workflow (Dual-Format `16:9` & `9:16`)
 

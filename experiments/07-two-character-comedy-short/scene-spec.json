@@ -1,0 +1,45 @@
+{
+  "project": "two-character-comedy-short",
+  "title": "When Your AI Writes Code At 2AM",
+  "target_keyword": "ai coding comedy short",
+  "toolset": ["html-canvas", "ffmpeg"],
+  "format": {
+    "aspect_ratio": "9:16",
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "test_duration_sec": 10,
+    "full_duration_sec": 18
+  },
+  "style": {
+    "palette": ["#FDFDFC", "#1E293B", "#2563EB", "#EF4444"],
+    "preset": "paper-minimal",
+    "loop_seamless": false
+  },
+  "scenes": [
+    {
+      "id": "setup_beat",
+      "chapter_label": "01 Setup: The 2AM Promise",
+      "start_sec": 0.0,
+      "end_sec": 3.5,
+      "overlay_text": "DEV: Just fix ONE tiny bug.",
+      "action": "Dev (blue hoodie mark) points calmly at laptop while AI Buddy (red tuft) salutes"
+    },
+    {
+      "id": "escalation_beat",
+      "chapter_label": "02 Escalation: Overengineering",
+      "start_sec": 3.5,
+      "end_sec": 7.0,
+      "overlay_text": "AI: Rewrote 81 files + 3D engine!",
+      "action": "AI Buddy beams proudly next to giant stacked folder; Dev eyes go wide in shock"
+    },
+    {
+      "id": "punchline_beat",
+      "chapter_label": "03 Punchline: It Works Though",
+      "start_sec": 7.0,
+      "end_sec": 10.0,
+      "overlay_text": "DEV: Wait... all tests pass?!",
+      "action": "Both freeze, green check pops, Dev switches to smug grin"
+    }
+  ]
+}

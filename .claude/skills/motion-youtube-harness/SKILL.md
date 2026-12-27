@@ -56,9 +56,9 @@ Stage 6: Full YouTube Upload Bundle ──►  MCP generate_youtube_package + yo
 
 ## Starter Experiments (`experiments/`)
 
-1. `01-threejs-3d-cube-short` — 10s vertical 3D kinetic cube + safe-zone HUD (`Three.js` + `FFmpeg`)
-2. `02-rapier-physics-explainer` — 10s 3D falling blocks physics explainer (`Three.js` + `Rapier`)
-3. `03-blender-glass-planet` — 5s Blender glass planet orbit (`Blender` + `FFmpeg`)
-4. `04-reference-style-clone` — Style grammar template (`STYLE.template.md`)
-5. `05-isometric-stack-explainer` — Dual-aspect `16:9` / `9:16` 2.5D isometric stack + flowing data diagram
-6. `06-stickman-whiteboard-short` — Warm paper `#FDFDFC` stickman character + whiteboard stroke draw-on Short
+1. `01-threejs-3d-cube-short` 10s vertical 3D kinetic cube + safe-zone HUD (`Three.js` + `FFmpeg`)
+2. `02-rapier-physics-explainer` 10s 3D falling blocks physics explainer (`Three.js` + `Rapier`)
+3. `03-blender-glass-planet` 5s Blender glass planet orbit (`Blender` + `FFmpeg`)
+4. `04-reference-style-clone` Style grammar template (`STYLE.template.md`)
+5. `05-isometric-stack-explainer` Dual-aspect `16:9` / `9:16` 2.5D isometric stack + flowing data diagram
+6. `06-stickman-whiteboard-short` Warm paper `#FDFDFC` stickman character + whiteboard stroke draw-on Short
