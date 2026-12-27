@@ -54,6 +54,12 @@ Stage 5: Multi-Beat QA & Audio Mix  ──►  MCP inspect_render_qa (6-frame sh
 Stage 6: Full YouTube Upload Bundle ──►  MCP generate_youtube_package + youtube/metadata + thumbnail
 ```
 
+## Quick `script.md` → Video Workflow
+
+When the user attaches a `script.md` (or points to one in the workspace):
+1. Call `compile_script_to_scene(project_name=..., script_markdown=...)` (or `script_path=...`) to generate `renders/<project>/scene-spec.json` and a runnable `index.html` matching the exact speakers, lines, and timestamps.
+2. Call `render_10s_test`, inspect `qa_frames/contact_sheet.png` via `inspect_render_qa`, and generate `YOUTUBE_UPLOAD_PACKAGE.md` via `generate_youtube_package`.
+
 ## Starter Experiments (`experiments/`)
 
 1. `01-threejs-3d-cube-short` 10s vertical 3D kinetic cube + safe-zone HUD (`Three.js` + `FFmpeg`)

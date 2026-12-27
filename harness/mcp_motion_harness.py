@@ -764,6 +764,334 @@ def generate_youtube_package(project_name: str, video_filename: str = "test-10s.
     }
 
 
+def _parse_ts_sec(raw: str) -> float:
+    parts = [float(p) for p in raw.strip().split(":")]
+    if len(parts) == 2:
+        return parts[0] * 60.0 + parts[1]
+    if len(parts) == 3:
+        return parts[0] * 3600.0 + parts[1] * 60.0 + parts[2]
+    return float(parts[0])
+
+
+def _parse_script_markdown(text: str) -> dict[str, Any]:
+    """Parse a markdown script (headers + timestamped/speaker/bullet beats) into structured scenes."""
+    meta: dict[str, str] = {}
+    scenes: list[dict[str, Any]] = []
+    speakers: list[str] = []
+    cursor_sec = 0.0
+
+    ts_range_re = re.compile(r"^(\d+:\d+(?:\.\d+)?)\s*[-–—]\s*(\d+:\d+(?:\.\d+)?)\s*\|\s*(.+)$")
+    ts_single_re = re.compile(r"^(\d+:\d+(?:\.\d+)?)\s*\|\s*(.+)$")
+    speaker_re = re.compile(r"^([A-Za-z0-9 _.-]{1,24}):\s*(.+)$")
+
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("```") or line == "---":
+            continue
+        if line.startswith("# ") and "title" not in meta:
+            meta["title"] = line[2:].strip()
+            continue
+        if line.startswith("##"):
+            continue
+        if re.match(r"^(title|keyword|target_keyword|aspect_ratio|style|characters)\s*:", line, re.I) and "|" not in line:
+            k, v = line.split(":", 1)
+            meta[k.strip().lower()] = v.strip().strip('"').strip("'")
+            continue
+
+        clean = re.sub(r"^(?:[-*]|\d+\.)\s+", "", line)
+        start_s: float | None = None
+        end_s: float | None = None
+        body = clean
+
+        m_range = ts_range_re.match(clean)
+        m_single = ts_single_re.match(clean)
+        if m_range:
+            start_s = _parse_ts_sec(m_range.group(1))
+            end_s = _parse_ts_sec(m_range.group(2))
+            body = m_range.group(3).strip()
+        elif m_single:
+            start_s = _parse_ts_sec(m_single.group(1))
+            body = m_single.group(2).strip()
+
+        speaker = ""
+        dialogue = body
+        m_spk = speaker_re.match(body)
+        if m_spk:
+            speaker = m_spk.group(1).strip()
+            dialogue = m_spk.group(2).strip().strip('"').strip("'")
+            if speaker and speaker not in speakers:
+                speakers.append(speaker)
+        else:
+            dialogue = body.strip().strip('"').strip("'")
+
+        if not dialogue:
+            continue
+
+        word_count = max(1, len(dialogue.split()))
+        dur = max(2.2, round(word_count / 2.3 + 0.6, 1))
+        if start_s is None:
+            start_s = round(cursor_sec, 2)
+        if end_s is None:
+            end_s = round(start_s + dur, 2)
+        cursor_sec = max(cursor_sec, end_s)
+
+        idx = len(scenes) + 1
+        label = f"{speaker}: {dialogue[:32]}" if speaker else dialogue[:36]
+        scenes.append({
+            "id": f"beat_{idx:02d}",
+            "chapter_label": label,
+            "start_sec": start_s,
+            "end_sec": end_s,
+            "speaker": speaker or "NARRATOR",
+            "overlay_text": dialogue,
+        })
+
+    if not scenes:
+        raise ValueError("No dialogue or beat lines found in script.md.")
+
+    return {"meta": meta, "speakers": speakers, "scenes": scenes, "total_sec": round(cursor_sec, 2)}
+
+
+def _build_script_html(spec: dict[str, Any], style_mode: str) -> str:
+    """Build a deterministic HTML5 Canvas/CSS renderer driven by scene-spec.json."""
+    w = int(spec["format"]["width"])
+    h = int(spec["format"]["height"])
+    dur = float(spec["format"]["full_duration_sec"])
+    scenes_json = json.dumps(spec["scenes"])
+    speakers = spec.get("speakers") or []
+    s0 = speakers[0] if len(speakers) > 0 else "CHAR A"
+    s1 = speakers[1] if len(speakers) > 1 else "CHAR B"
+
+    if style_mode in ("2char-comedy", "stickman"):
+        two_chars = "true" if (style_mode == "2char-comedy" or len(speakers) >= 2) else "false"
+        return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>{spec["title"]}</title>
+  <style>
+    * {{ box-sizing: border-box; margin: 0; padding: 0; }}
+    html, body {{ width: {w}px; height: {h}px; overflow: hidden; background: #FDFDFC; font-family: system-ui, -apple-system, sans-serif; }}
+    canvas {{ display: block; width: {w}px; height: {h}px; }}
+  </style>
+</head>
+<body>
+  <canvas id="stage" width="{w}" height="{h}"></canvas>
+  <script>
+    const W = {w}, H = {h}, DURATION = {dur};
+    const SCENES = {scenes_json};
+    const TWO_CHARS = {two_chars};
+    const SPEAKER_A = {json.dumps(s0)}, SPEAKER_B = {json.dumps(s1)};
+    const canvas = document.getElementById('stage');
+    const ctx = canvas.getContext('2d');
+
+    function drawPaper() {{
+      ctx.fillStyle = '#FDFDFC';
+      ctx.fillRect(0, 0, W, H);
+      ctx.strokeStyle = 'rgba(76,90,105,0.045)';
+      ctx.lineWidth = 1;
+      const limitY = H > W ? 1420 : 860;
+      for (let x = 0; x <= W; x += 64) {{ ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, limitY); ctx.stroke(); }}
+      for (let y = 0; y <= limitY; y += 64) {{ ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }}
+      ctx.strokeStyle = '#CBD5E1'; ctx.lineWidth = 4;
+      const floorY = H > W ? 1180 : 820;
+      ctx.beginPath(); ctx.moveTo(80, floorY); ctx.lineTo(W - 140, floorY); ctx.stroke();
+      return floorY;
+    }}
+
+    function drawActor(x, groundY, opts) {{
+      const {{ lean = 0, armR = 0.6, armL = 2.4, accent = '#2563EB', mood = 'calm', facing = 1, badge = 'a' }} = opts;
+      ctx.save();
+      ctx.translate(x, groundY);
+      ctx.strokeStyle = '#1E293B'; ctx.fillStyle = '#FDFDFC'; ctx.lineWidth = 7; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(-36, 0); ctx.lineTo(lean * 8, -135); ctx.moveTo(36, 0); ctx.lineTo(lean * 8, -135); ctx.stroke();
+      const sx = lean * 22, sy = -270;
+      ctx.beginPath(); ctx.moveTo(lean * 8, -135); ctx.lineTo(sx, sy); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(sx, sy + 14); ctx.lineTo(sx + Math.cos(armL) * 95, sy + 14 + Math.sin(armL) * 95);
+      ctx.moveTo(sx, sy + 14); ctx.lineTo(sx + Math.cos(armR) * 105, sy + 14 + Math.sin(armR) * 105);
+      ctx.stroke();
+      const hx = sx + lean * 6, hy = sy - 54;
+      ctx.beginPath(); ctx.arc(hx, hy, 48, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = accent; ctx.lineWidth = 7;
+      ctx.beginPath();
+      if (badge === 'a') {{ ctx.moveTo(hx - 40, hy - 28); ctx.lineTo(hx + 52 * facing, hy - 28); }}
+      else {{ ctx.moveTo(hx - 10, hy - 46); ctx.lineTo(hx - 20, hy - 74); ctx.moveTo(hx + 8, hy - 46); ctx.lineTo(hx + 22, hy - 76); }}
+      ctx.stroke();
+      ctx.fillStyle = '#1E293B'; ctx.strokeStyle = '#1E293B'; ctx.lineWidth = 5;
+      const eo = 10 * facing;
+      if (mood === 'shock') {{
+        ctx.beginPath(); ctx.arc(hx - 12 + eo, hy - 6, 11, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(hx + 16 + eo, hy - 6, 11, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(hx + eo, hy + 20, 10, 14, 0, 0, Math.PI * 2); ctx.stroke();
+      }} else if (mood === 'proud') {{
+        ctx.beginPath(); ctx.ellipse(hx - 12 + eo, hy - 6, 4.5, 8, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(hx + 14 + eo, hy - 6, 4.5, 8, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(hx + eo, hy + 10, 16, 0.1 * Math.PI, 0.9 * Math.PI); ctx.stroke();
+      }} else {{
+        ctx.beginPath(); ctx.ellipse(hx - 12 + eo, hy - 6, 4.5, 8, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(hx + 14 + eo, hy - 6, 4.5, 8, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(hx - 10 + eo, hy + 16); ctx.lineTo(hx + 14 + eo, hy + 16); ctx.stroke();
+      }}
+      ctx.restore();
+    }}
+
+    function drawBubble(speaker, text, accent, isB) {{
+      const bw = Math.min(840, W - 220), bh = 220;
+      const x = isB ? Math.max(80, W - bw - 160) : 80;
+      const y = H > W ? 230 : 80;
+      ctx.save();
+      ctx.fillStyle = '#FFFFFF'; ctx.strokeStyle = accent; ctx.lineWidth = 6;
+      ctx.beginPath(); ctx.roundRect(x, y, bw, bh, 26); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = accent; ctx.font = '800 30px system-ui, sans-serif';
+      ctx.fillText(speaker, x + 32, y + 54);
+      ctx.fillStyle = '#0F172A'; ctx.font = '800 40px system-ui, sans-serif';
+      const words = text.split(' ');
+      let line1 = '', line2 = '';
+      for (const word of words) {{
+        if ((line1 + ' ' + word).trim().length <= 28) line1 = (line1 + ' ' + word).trim();
+        else line2 = (line2 + ' ' + word).trim();
+      }}
+      ctx.fillText(line1, x + 32, y + 122);
+      if (line2) ctx.fillText(line2.slice(0, 32), x + 32, y + 176);
+      ctx.restore();
+    }}
+
+    window.__renderAtTime = function (tSec) {{
+      const t = Math.max(0, Math.min(DURATION, tSec));
+      const floorY = drawPaper();
+      const idx = Math.max(0, SCENES.findIndex(s => t >= s.start_sec && t <= s.end_sec));
+      const sc = SCENES[idx] || SCENES[0];
+      const isB = TWO_CHARS && (sc.speaker === SPEAKER_B || (sc.speaker !== SPEAKER_A && idx % 2 === 1));
+      const accent = isB ? '#EF4444' : '#2563EB';
+      drawBubble(sc.speaker || 'NARRATOR', sc.overlay_text || '', accent, isB);
+      if (TWO_CHARS) {{
+        drawActor(W * 0.28, floorY, {{ lean: isB ? -0.25 : 0.28, armR: isB ? -0.9 : -0.2, accent: '#2563EB', mood: isB ? 'shock' : 'calm', facing: 1, badge: 'a' }});
+        drawActor(W * 0.68, floorY, {{ lean: isB ? 0.12 : -0.15, armL: isB ? -2.4 : 2.3, accent: '#EF4444', mood: isB ? 'proud' : 'calm', facing: -1, badge: 'b' }});
+      }} else {{
+        drawActor(W * 0.45, floorY, {{ lean: Math.sin(t * 2) * 0.2, armR: -0.4 + Math.sin(t * 3) * 0.3, accent: '#2563EB', mood: 'proud', facing: 1, badge: 'a' }});
+      }}
+    }};
+
+    const start = performance.now();
+    function tick(now) {{
+      if (!window.__manualMode) {{ window.__renderAtTime(((now - start) / 1000) % DURATION); requestAnimationFrame(tick); }}
+    }}
+    requestAnimationFrame(tick);
+  </script>
+</body>
+</html>
+"""
+
+    # Clean kinetic typography + 3D/gradient stage fallback for explainer / 3d scripts
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>{spec["title"]}</title>
+  <style>
+    * {{ box-sizing: border-box; margin: 0; padding: 0; }}
+    html, body {{ width: {w}px; height: {h}px; overflow: hidden; background: #020617; color: #F8FAFC; font-family: Inter, system-ui, sans-serif; }}
+    .stage {{ width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: center; padding: 120px 160px 400px 80px; }}
+    .speaker {{ color: #38BDF8; font-size: 36px; font-weight: 800; letter-spacing: 0.08em; margin-bottom: 24px; }}
+    .line {{ font-size: 76px; font-weight: 900; line-height: 1.08; }}
+  </style>
+</head>
+<body>
+  <div class="stage">
+    <div class="speaker" id="spk"></div>
+    <div class="line" id="line"></div>
+  </div>
+  <script>
+    const DURATION = {dur};
+    const SCENES = {scenes_json};
+    const spkEl = document.getElementById('spk'), lineEl = document.getElementById('line');
+    window.__renderAtTime = function (tSec) {{
+      const t = Math.max(0, Math.min(DURATION, tSec));
+      const sc = SCENES.find(s => t >= s.start_sec && t <= s.end_sec) || SCENES[0];
+      spkEl.textContent = sc.speaker || 'SCENE';
+      lineEl.textContent = sc.overlay_text || '';
+    }};
+    const start = performance.now();
+    function tick(now) {{ if (!window.__manualMode) {{ window.__renderAtTime(((now - start) / 1000) % DURATION); requestAnimationFrame(tick); }} }}
+    requestAnimationFrame(tick);
+  </script>
+</body>
+</html>
+"""
+
+
+def compile_script_to_scene(
+    project_name: str,
+    script_markdown: str | None = None,
+    script_path: str | None = None,
+    style: str = "auto",
+    aspect_ratio: str = "auto",
+) -> dict[str, Any]:
+    """Compile a script.md (pasted/attached or repo path) into scene-spec.json and runnable index.html."""
+    if not script_markdown and script_path:
+        src = _resolve_repo_path(script_path)
+        if not src.exists():
+            raise FileNotFoundError(f"Script file not found: {script_path}")
+        script_markdown = src.read_text(encoding="utf-8")
+    if not script_markdown:
+        raise ValueError("Provide either script_markdown (attached/pasted script.md) or script_path.")
+
+    parsed = _parse_script_markdown(script_markdown)
+    meta = parsed["meta"]
+    speakers = parsed["speakers"]
+
+    resolved_aspect = aspect_ratio if aspect_ratio in ("9:16", "16:9") else meta.get("aspect_ratio", "9:16")
+    if resolved_aspect not in ("9:16", "16:9"):
+        resolved_aspect = "9:16"
+    width, height = (1080, 1920) if resolved_aspect == "9:16" else (1920, 1080)
+
+    resolved_style = style if style != "auto" else meta.get("style", "auto")
+    if resolved_style == "auto":
+        resolved_style = "2char-comedy" if len(speakers) >= 2 else "stickman"
+
+    slug = _safe_slug(project_name)
+    proj_dir = (RENDERS_DIR / slug).resolve()
+    RENDERS_DIR.mkdir(parents=True, exist_ok=True)
+    if proj_dir.parent != RENDERS_DIR.resolve():
+        raise ValueError("Invalid project_name.")
+    proj_dir.mkdir(parents=True, exist_ok=True)
+
+    total_sec = parsed["total_sec"]
+    spec = {
+        "project": slug,
+        "title": meta.get("title", slug.replace("-", " ").title()),
+        "target_keyword": meta.get("keyword") or meta.get("target_keyword") or "ai animated short",
+        "toolset": ["html-canvas", "ffmpeg"],
+        "speakers": speakers,
+        "format": {
+            "aspect_ratio": resolved_aspect,
+            "width": width,
+            "height": height,
+            "fps": 30,
+            "test_duration_sec": min(10, max(3, int(round(total_sec)))),
+            "full_duration_sec": max(3, int(round(total_sec))),
+        },
+        "scenes": parsed["scenes"],
+    }
+
+    (proj_dir / "script.md").write_text(script_markdown, encoding="utf-8")
+    (proj_dir / "scene-spec.json").write_text(json.dumps(spec, indent=2) + "\n", encoding="utf-8")
+    (proj_dir / "index.html").write_text(_build_script_html(spec, resolved_style), encoding="utf-8")
+
+    return {
+        "project": slug,
+        "project_dir": str(proj_dir),
+        "style_selected": resolved_style,
+        "aspect_ratio": resolved_aspect,
+        "speakers_detected": speakers,
+        "scene_count": len(parsed["scenes"]),
+        "total_duration_sec": total_sec,
+        "files_written": ["script.md", "scene-spec.json", "index.html"],
+        "next_step": f"Run render_10s_test(project_name='{slug}', duration_sec={spec['format']['test_duration_sec']}) then inspect_render_qa and generate_youtube_package.",
+    }
+
+
 # ---------------------------------------------------------------------------
 # MCP JSON-RPC 2.0 Stdio Server
 # ---------------------------------------------------------------------------
@@ -872,6 +1200,21 @@ TOOLS = [
             "required": ["rel_path", "content"],
         },
     },
+    {
+        "name": "compile_script_to_scene",
+        "description": "Compile an attached or repo script.md into renders/<project_name>/scene-spec.json and a runnable index.html (supports 2-character comedy dialogue, stickman, or motion cards).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project_name": {"type": "string", "description": "Target project slug under renders/"},
+                "script_markdown": {"type": "string", "description": "Raw markdown contents of script.md (use when user attaches or pastes script.md)"},
+                "script_path": {"type": "string", "description": "Optional repo-relative path to script.md"},
+                "style": {"type": "string", "enum": ["auto", "2char-comedy", "stickman", "motion"], "default": "auto"},
+                "aspect_ratio": {"type": "string", "enum": ["auto", "9:16", "16:9"], "default": "auto"},
+            },
+            "required": ["project_name"],
+        },
+    },
 ]
 
 PROMPTS = [
@@ -881,6 +1224,13 @@ PROMPTS = [
         "arguments": [
             {"name": "topic", "description": "Simple 1-sentence video idea", "required": True},
             {"name": "aspect_ratio", "description": "9:16 or 16:9", "required": False},
+        ],
+    },
+    {
+        "name": "video_from_script",
+        "description": "Compile an attached script.md into a runnable 10s test video, QA contact sheet, and YouTube upload package.",
+        "arguments": [
+            {"name": "project_name", "description": "Output folder name under renders/", "required": True},
         ],
     },
     {
@@ -933,6 +1283,14 @@ def _dispatch_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
         return read_workspace_file(str(args["rel_path"]))
     if name == "write_workspace_file":
         return write_workspace_file(str(args["rel_path"]), str(args["content"]))
+    if name == "compile_script_to_scene":
+        return compile_script_to_scene(
+            project_name=str(args["project_name"]),
+            script_markdown=args.get("script_markdown"),
+            script_path=args.get("script_path"),
+            style=str(args.get("style", "auto")),
+            aspect_ratio=str(args.get("aspect_ratio", "auto")),
+        )
     raise ValueError(f"Unknown tool: {name}")
 
 
@@ -999,6 +1357,12 @@ def handle_jsonrpc(req: dict[str, Any]) -> dict[str, Any] | None:
                 "2. Call select_toolset for a 3D video.\n"
                 "3. Scaffold or create scene-spec.json, run render_10s_test first, inspect QA frames, "
                 "and finally call generate_youtube_package for the complete YouTube description."
+            )
+        elif pname == "video_from_script":
+            proj = pargs.get("project_name", "my-script-video")
+            text = (
+                f"Read the attached script.md (or repo script path), call compile_script_to_scene(project_name='{proj}', script_markdown=...), "
+                "then call render_10s_test, inspect_render_qa, and generate_youtube_package."
             )
         elif pname == "run_starter_experiment":
             exp = pargs.get("experiment_id", "01-threejs-3d-cube-short")

@@ -58,7 +58,8 @@ Read the full Mermaid documentation in [`docs/`](./docs/README.md):
    - On **WSL2 Ubuntu**, it automatically locates your host `%APPDATA%/Claude/claude_desktop_config.json` and wires Claude Desktop to launch `harness/mcp_motion_harness.py` via `wsl.exe`.
 2. **Load Skills in Claude Desktop**:
    Upload the 5 generated `.zip` bundles from `dist/desktop-skills/` (`motion-youtube-harness.zip`, `motion-3d-studio.zip`, `explainer-studio.zip`, `stickman-studio.zip`, `youtube.zip`) in **Claude Desktop → Settings → Capabilities → Skills**.
-3. **Restart Claude Desktop** and paste any prompt from [`docs/SIMPLE_EXPERIMENTS.md`](./docs/SIMPLE_EXPERIMENTS.md).
+3. **Restart Claude Desktop** and paste any prompt from [`docs/SIMPLE_EXPERIMENTS.md`](./docs/SIMPLE_EXPERIMENTS.md), or attach a `script.md` (see [`script.example.md`](./script.example.md)) and ask:
+   > Compile my attached `script.md` using `compile_script_to_scene`, run `render_10s_test`, check QA frames, and generate `YOUTUBE_UPLOAD_PACKAGE.md`.
 
 ---
 

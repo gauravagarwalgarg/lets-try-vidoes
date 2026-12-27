@@ -15,8 +15,10 @@ HARNESS = REPO_ROOT / "harness" / "mcp_motion_harness.py"
 
 def main() -> None:
     smoke_dir = REPO_ROOT / "renders" / "smoke-test"
-    if smoke_dir.exists():
-        shutil.rmtree(smoke_dir)
+    smoke_script_dir = REPO_ROOT / "renders" / "smoke-script"
+    for d in (smoke_dir, smoke_script_dir):
+        if d.exists():
+            shutil.rmtree(d)
 
     messages = [
         {
@@ -60,6 +62,21 @@ def main() -> None:
             "method": "tools/call",
             "params": {"name": "list_workspace_files", "arguments": {"rel_dir": "renders/smoke-test"}},
         },
+        {
+            "jsonrpc": "2.0",
+            "id": 11,
+            "method": "tools/call",
+            "params": {
+                "name": "compile_script_to_scene",
+                "arguments": {"project_name": "smoke-script", "script_path": "experiments/07-two-character-comedy-short/script.md"},
+            },
+        },
+        {
+            "jsonrpc": "2.0",
+            "id": 12,
+            "method": "tools/call",
+            "params": {"name": "generate_youtube_package", "arguments": {"project_name": "smoke-script"}},
+        },
     ]
 
     payload = "\n".join(json.dumps(m) for m in messages) + "\n"
@@ -72,13 +89,13 @@ def main() -> None:
     )
 
     responses = [json.loads(line) for line in proc.stdout.strip().splitlines()]
-    assert len(responses) == 10, f"Expected 10 responses, got {len(responses)}"
+    assert len(responses) == 12, f"Expected 12 responses, got {len(responses)}"
 
     by_id = {r["id"]: r for r in responses}
     tools = [t["name"] for t in by_id[2]["result"]["tools"]]
     prompts = [p["name"] for p in by_id[3]["result"]["prompts"]]
-    assert "harness_doctor" in tools and "generate_youtube_package" in tools and "list_workspace_files" in tools
-    assert "make_3d_short" in prompts
+    assert "harness_doctor" in tools and "generate_youtube_package" in tools and "compile_script_to_scene" in tools
+    assert "make_3d_short" in prompts and "video_from_script" in prompts
 
     doc = json.loads(by_id[4]["result"]["content"][0]["text"])
     assert doc["tools"]["python_playwright"]["installed"] is False or Path(doc["tools"]["python_playwright"]["detail"]).exists()
@@ -96,17 +113,24 @@ def main() -> None:
     pkg = json.loads(by_id[9]["result"]["content"][0]["text"])
     assert Path(pkg["package_path"]).exists()
 
+    compiled = json.loads(by_id[11]["result"]["content"][0]["text"])
+    assert compiled["style_selected"] == "2char-comedy"
+    assert compiled["speakers_detected"] == ["DEV", "AI"]
+    assert (smoke_script_dir / "index.html").exists()
+
     print("SMOKE TEST PASSED")
     print("Tools:", tools)
     print("Prompts:", prompts)
     print("Toolset:", [x["name"] for x in ts["minimal_stack"]])
     print("Experiments:", [e["id"] for e in exps["experiments"]])
+    print("Compiled script:", compiled["project"], compiled["style_selected"], compiled["speakers_detected"])
     print("Render result:", rend.get("status", rend.get("engine_used")))
     print("YouTube Package:", pkg["package_path"], "| Chapters:", pkg["chapters"])
 
-    # Clean up temporary smoke-test render directory
-    if smoke_dir.exists():
-        shutil.rmtree(smoke_dir)
+    # Clean up temporary smoke-test render directories
+    for d in (smoke_dir, smoke_script_dir):
+        if d.exists():
+            shutil.rmtree(d)
 
 
 if __name__ == "__main__":
