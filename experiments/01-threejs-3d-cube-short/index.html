@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>3D Cube Kinetic Short (Deterministic f(t))</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 1080px;
+      height: 1920px;
+      overflow: hidden;
+      background: #020617;
+      font-family: Inter, system-ui, -apple-system, sans-serif;
+    }
+    canvas { display: block; width: 1080px; height: 1920px; }
+    /* Shorts Safe Zone: top 140px, bottom 380px, right 140px kept clear */
+    .hud {
+      position: absolute;
+      left: 60px;
+      right: 150px;
+      top: 220px;
+      pointer-events: none;
+    }
+    .pill {
+      display: inline-block;
+      padding: 12px 24px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.16);
+      border: 2px solid #38BDF8;
+      color: #38BDF8;
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      margin-bottom: 24px;
+    }
+    .headline {
+      color: #F8FAFC;
+      font-size: 86px;
+      font-weight: 900;
+      line-height: 1.05;
+      text-shadow: 0 6px 28px rgba(2, 6, 23, 0.95);
+    }
+    .accent { color: #F59E0B; }
+  </style>
+</head>
+<body>
+  <div class="hud">
+    <div class="pill" id="beat-pill">01 / HOOK</div>
+    <div class="headline" id="headline">STOP SHIPPING<br><span class="accent">BLURRY</span> AI VIDEO</div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'https://unpkg.com/three@0.170.0/build/three.module.js';
+
+    const WIDTH = 1080, HEIGHT = 1920, DURATION = 10.0;
+    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    renderer.setSize(WIDTH, HEIGHT);
+    renderer.setPixelRatio(1);
+    document.body.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#020617');
+
+    const camera = new THREE.PerspectiveCamera(45, WIDTH / HEIGHT, 0.1, 100);
+
+    // Three-point lighting
+    const keyLight = new THREE.DirectionalLight('#ffffff', 2.4);
+    keyLight.position.set(4, 6, 5);
+    const fillLight = new THREE.DirectionalLight('#38bdf8', 1.2);
+    fillLight.position.set(-5, -2, 3);
+    const rimLight = new THREE.PointLight('#f59e0b', 18, 25);
+    rimLight.position.set(0, 3, -4);
+    scene.add(keyLight, fillLight, rimLight, new THREE.AmbientLight('#1e293b', 0.8));
+
+    // Hero 3D cube + wireframe shell + orbital ring
+    const coreGeo = new THREE.BoxGeometry(1.7, 1.7, 1.7);
+    const coreMat = new THREE.MeshPhysicalMaterial({
+      color: '#0ea5e9',
+      roughness: 0.18,
+      metalness: 0.25,
+      transmission: 0.45,
+      transparent: true,
+      opacity: 0.9,
+    });
+    const coreMesh = new THREE.Mesh(coreGeo, coreMat);
+
+    const wireGeo = new THREE.BoxGeometry(2.15, 2.15, 2.15);
+    const wireMat = new THREE.MeshBasicMaterial({ color: '#38bdf8', wireframe: true });
+    const wireMesh = new THREE.Mesh(wireGeo, wireMat);
+
+    const ringGeo = new THREE.TorusGeometry(2.5, 0.045, 16, 96);
+    const ringMat = new THREE.MeshStandardMaterial({ color: '#f59e0b', emissive: '#f59e0b', emissiveIntensity: 0.5 });
+    const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+    ringMesh.rotation.x = Math.PI * 0.35;
+
+    const group = new THREE.Group();
+    group.position.set(0, -0.5, 0);
+    group.add(coreMesh, wireMesh, ringMesh);
+    scene.add(group);
+
+    const pillEl = document.getElementById('beat-pill');
+    const headEl = document.getElementById('headline');
+
+    function easeInOut(u) {
+      return u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+    }
+
+    // Deterministic time renderer: frame-accurate for headless capture
+    window.__renderAtTime = function (tSec) {
+      const t = ((tSec % DURATION) + DURATION) % DURATION;
+      const loopAngle = (t / DURATION) * Math.PI * 2;
+
+      coreMesh.rotation.y = loopAngle;
+      coreMesh.rotation.x = Math.sin(loopAngle) * 0.45;
+      wireMesh.rotation.y = -loopAngle;
+      wireMesh.rotation.z = Math.cos(loopAngle) * 0.35;
+      ringMesh.rotation.z = loopAngle * 2;
+
+      // Smooth dolly curve that returns seamlessly to start at t=10s
+      const zoom = 6.2 - 1.4 * Math.sin(Math.PI * (t / DURATION));
+      camera.position.set(Math.sin(loopAngle) * 0.7, 0.4, zoom);
+      camera.lookAt(0, -0.25, 0);
+
+      if (t < 3.0) {
+        pillEl.textContent = '01 / HOOK';
+        headEl.innerHTML = 'STOP SHIPPING<br><span class="accent">BLURRY</span> AI VIDEO';
+      } else if (t < 7.0) {
+        pillEl.textContent = '02 / DETERMINISTIC 3D';
+        headEl.innerHTML = 'EVERY PIXEL IS<br><span class="accent">MATH f(t)</span>';
+      } else {
+        pillEl.textContent = '03 / 10S TEST GATE';
+        headEl.innerHTML = '10S TEST FIRST<br><span class="accent">YOUTUBE READY</span>';
+      }
+
+      renderer.render(scene, camera);
+    };
+
+    // Live preview loop when opened in browser
+    let start = performance.now();
+    function tick(now) {
+      if (!window.__manualMode) {
+        window.__renderAtTime((now - start) / 1000);
+        requestAnimationFrame(tick);
+      }
+    }
+    requestAnimationFrame(tick);
+  </script>
+</body>
+</html>

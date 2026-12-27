@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "motion-studio-harness": {
+      "command": "python3",
+      "args": ["harness/mcp_motion_harness.py"]
+    }
+  }
+}

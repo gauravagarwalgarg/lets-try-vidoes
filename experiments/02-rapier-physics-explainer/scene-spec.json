@@ -1,0 +1,47 @@
+{
+  "project": "rapier-physics-explainer",
+  "title": "3 Pillars Of YouTube Growth (3D Physics)",
+  "target_keyword": "youtube growth algorithm",
+  "toolset": ["three.js", "@dimforge/rapier3d-compat", "ffmpeg"],
+  "format": {
+    "aspect_ratio": "9:16",
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "test_duration_sec": 10,
+    "full_duration_sec": 30
+  },
+  "style": {
+    "palette": ["#090D16", "#22D3EE", "#A855F7", "#FACC15"],
+    "loop_seamless": false
+  },
+  "scenes": [
+    {
+      "id": "hook_drop",
+      "chapter_label": "Pillar 1: The 3s Hook",
+      "start_sec": 0.0,
+      "end_sec": 3.5,
+      "overlay_text": "PILLAR 1: STOP THE SCROLL",
+      "3d_action": "Cyan Hook block drops onto physics stage with real bounce",
+      "audio_cue": "heavy_thud_1"
+    },
+    {
+      "id": "retention_stack",
+      "chapter_label": "Pillar 2: 70% Retention",
+      "start_sec": 3.5,
+      "end_sec": 7.0,
+      "overlay_text": "PILLAR 2: OPEN LOOPS",
+      "3d_action": "Purple Retention block slams onto Hook block and settles",
+      "audio_cue": "heavy_thud_2"
+    },
+    {
+      "id": "seo_lock",
+      "chapter_label": "Pillar 3: Search + Browse SEO",
+      "start_sec": 7.0,
+      "end_sec": 10.0,
+      "overlay_text": "PILLAR 3: METADATA FIT",
+      "3d_action": "Gold SEO crown block lands on stack + camera low-angle hero push",
+      "audio_cue": "chord_resolve"
+    }
+  ]
+}

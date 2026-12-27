@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Rapier 3D Physics Explainer</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { width: 1080px; height: 1920px; overflow: hidden; background: #090D16; font-family: Inter, system-ui, sans-serif; }
+    .hud { position: absolute; top: 200px; left: 60px; right: 150px; pointer-events: none; }
+    .label { color: #22D3EE; font-size: 32px; font-weight: 700; letter-spacing: 0.1em; margin-bottom: 16px; }
+    .title { color: #F8FAFC; font-size: 78px; font-weight: 900; line-height: 1.06; text-shadow: 0 4px 20px #000; }
+  </style>
+</head>
+<body>
+  <div class="hud">
+    <div class="label" id="sub">RAPIER 3D PHYSICS</div>
+    <div class="title" id="main">PILLAR 1:<br>STOP THE SCROLL</div>
+  </div>
+  <script type="module">
+    import * as THREE from 'https://unpkg.com/three@0.170.0/build/three.module.js';
+    import RAPIER from 'https://cdn.skypack.dev/@dimforge/rapier3d-compat';
+
+    await RAPIER.init();
+    const WIDTH = 1080, HEIGHT = 1920;
+    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    renderer.setSize(WIDTH, HEIGHT);
+    document.body.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#090D16');
+    const camera = new THREE.PerspectiveCamera(42, WIDTH / HEIGHT, 0.1, 100);
+    camera.position.set(0, 3.2, 9.5);
+    camera.lookAt(0, 1.4, 0);
+
+    const sun = new THREE.DirectionalLight('#ffffff', 2.2);
+    sun.position.set(5, 10, 6);
+    scene.add(sun, new THREE.AmbientLight('#334155', 1.1));
+
+    const floor = new THREE.Mesh(
+      new THREE.BoxGeometry(10, 0.4, 10),
+      new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.7 })
+    );
+    floor.position.y = -0.2;
+    scene.add(floor);
+
+    const colors = ['#22D3EE', '#A855F7', '#FACC15'];
+    const meshes = colors.map((c) => {
+      const m = new THREE.Mesh(
+        new THREE.BoxGeometry(2.4, 1.0, 2.4),
+        new THREE.MeshStandardMaterial({ color: c, roughness: 0.25, metalness: 0.15 })
+      );
+      scene.add(m);
+      return m;
+    });
+
+    function simulateTo(targetSec) {
+      const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+      const ground = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(0, -0.2, 0));
+      world.createCollider(RAPIER.ColliderDesc.cuboid(5, 0.2, 5), ground);
+
+      const specs = [
+        { dropAt: 0.2, y: 7.0, x: -0.1, rz: 0.08 },
+        { dropAt: 3.3, y: 8.5, x: 0.12, rz: -0.06 },
+        { dropAt: 6.6, y: 9.5, x: 0.0, rz: 0.04 },
+      ];
+      const bodies = [];
+      const steps = Math.max(0, Math.floor(targetSec * 60));
+      for (let s = 0; s <= steps; s++) {
+        const t = s / 60;
+        specs.forEach((sp, idx) => {
+          if (!bodies[idx] && t >= sp.dropAt) {
+            const rb = world.createRigidBody(
+              RAPIER.RigidBodyDesc.dynamic().setTranslation(sp.x, sp.y, 0).setRotation({ x: 0, y: 0, z: sp.rz, w: 1 })
+            );
+            world.createCollider(RAPIER.ColliderDesc.cuboid(1.2, 0.5, 1.2).setRestitution(0.28), rb);
+            bodies[idx] = rb;
+          }
+        });
+        world.step();
+      }
+      meshes.forEach((m, i) => {
+        if (!bodies[i]) { m.visible = false; return; }
+        m.visible = true;
+        const p = bodies[i].translation();
+        const r = bodies[i].rotation();
+        m.position.set(p.x, p.y, p.z);
+        m.quaternion.set(r.x, r.y, r.z, r.w);
+      });
+    }
+
+    const mainEl = document.getElementById('main');
+    window.__renderAtTime = function (tSec) {
+      simulateTo(tSec);
+      if (tSec < 3.5) mainEl.innerHTML = 'PILLAR 1:<br>STOP THE SCROLL';
+      else if (tSec < 7.0) mainEl.innerHTML = 'PILLAR 2:<br>OPEN LOOPS';
+      else mainEl.innerHTML = 'PILLAR 3:<br>METADATA FIT';
+      renderer.render(scene, camera);
+    };
+  </script>
+</body>
+</html>

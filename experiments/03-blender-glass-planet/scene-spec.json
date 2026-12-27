@@ -1,0 +1,36 @@
+{
+  "project": "blender-glass-planet",
+  "title": "Frosted Glass Planet Orbit (Blender 3D)",
+  "target_keyword": "blender 3d procedural animation",
+  "toolset": ["blender-mcp", "ffmpeg"],
+  "format": {
+    "aspect_ratio": "16:9",
+    "width": 1920,
+    "height": 1080,
+    "fps": 30,
+    "test_duration_sec": 5,
+    "full_duration_sec": 15
+  },
+  "style": {
+    "palette": ["#0B1120", "#38BDF8", "#FDE68A"],
+    "loop_seamless": true
+  },
+  "scenes": [
+    {
+      "id": "still_reveal",
+      "chapter_label": "Studio Lighting Setup",
+      "start_sec": 0.0,
+      "end_sec": 1.5,
+      "overlay_text": "BLENDER MCP + PYTHON",
+      "3d_action": "Camera opens on dark slate floor with warm key and cyan rim light"
+    },
+    {
+      "id": "glass_orbit",
+      "chapter_label": "Glass Refraction Orbit",
+      "start_sec": 1.5,
+      "end_sec": 5.0,
+      "overlay_text": "SEAMLESS 5S ORBIT",
+      "3d_action": "360-degree camera orbit around frosted glass planet and glowing torus ring"
+    }
+  ]
+}

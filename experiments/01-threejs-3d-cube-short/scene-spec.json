@@ -1,0 +1,47 @@
+{
+  "project": "threejs-3d-cube-short",
+  "title": "Why 3D Code Beats Blurry AI Video",
+  "target_keyword": "ai 3d video generation",
+  "toolset": ["three.js", "ffmpeg"],
+  "format": {
+    "aspect_ratio": "9:16",
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "test_duration_sec": 10,
+    "full_duration_sec": 30
+  },
+  "style": {
+    "palette": ["#020617", "#38BDF8", "#F8FAFC", "#F59E0B"],
+    "loop_seamless": true
+  },
+  "scenes": [
+    {
+      "id": "hook",
+      "chapter_label": "Stop Blurry AI Clips",
+      "start_sec": 0.0,
+      "end_sec": 3.0,
+      "overlay_text": "STOP SHIPPING BLURRY AI VIDEO",
+      "3d_action": "Fast dolly-in on glowing cyan wireframe cube with orbital ring",
+      "audio_cue": "sub_bass_hit"
+    },
+    {
+      "id": "core_value",
+      "chapter_label": "Code As Math f(t)",
+      "start_sec": 3.0,
+      "end_sec": 7.0,
+      "overlay_text": "EVERY PIXEL IS MATH f(t)",
+      "3d_action": "Cube splits into glossy glass core + crisp geometric orbit",
+      "audio_cue": "synth_riser"
+    },
+    {
+      "id": "payoff_loop",
+      "chapter_label": "10s Test To Full Film",
+      "start_sec": 7.0,
+      "end_sec": 10.0,
+      "overlay_text": "10S TEST FIRST -> YOUTUBE READY",
+      "3d_action": "Camera eases seamlessly back to t=0 angle for infinite Shorts loop",
+      "audio_cue": "chime_loop_tail"
+    }
+  ]
+}
