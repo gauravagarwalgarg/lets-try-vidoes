@@ -45,7 +45,7 @@ if [ "${LINK_GLOBAL}" = true ]; then
   echo ""
   echo "4) Symlinking skills into ~/.claude/skills/ for global Claude Code access..."
   mkdir -p "${HOME}/.claude/skills"
-  for skill in motion-youtube-harness motion-3d-studio youtube; do
+  for skill in motion-youtube-harness motion-3d-studio explainer-studio stickman-studio youtube; do
     ln -sfn "${REPO_ROOT}/.claude/skills/${skill}" "${HOME}/.claude/skills/${skill}"
     echo "   Linked ~/.claude/skills/${skill}"
   done

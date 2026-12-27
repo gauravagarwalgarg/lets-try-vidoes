@@ -109,7 +109,7 @@ def build_desktop_mcp_config(
 
 
 def _wsl_windows_appdata() -> Path | None:
-    """Resolve Windows %APPDATA% from inside WSL without requiring PowerShell."""
+    """Resolve the host Roaming AppData directory from inside WSL2."""
     try:
         proc = subprocess.run(
             ["cmd.exe", "/c", "echo", "%APPDATA%"],

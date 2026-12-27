@@ -87,7 +87,7 @@ def main() -> None:
     assert [x["name"] for x in ts["minimal_stack"]] == ["three.js", "FFmpeg", "Rapier", "Tone.js"]
 
     exps = json.loads(by_id[6]["result"]["content"][0]["text"])
-    assert len(exps["experiments"]) == 4
+    assert len(exps["experiments"]) == 6
 
     scaf = json.loads(by_id[7]["result"]["content"][0]["text"])
     assert scaf["project"] == "smoke-test"

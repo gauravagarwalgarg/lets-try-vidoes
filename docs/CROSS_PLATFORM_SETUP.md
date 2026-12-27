@@ -1,80 +1,70 @@
-# Cross-Platform Optimization (macOS, Linux, Windows via WSL2 Ubuntu)
+# Cross-Platform Optimization (macOS & WSL2 Ubuntu — Pure Bash)
 
-This harness is designed to be **cloned once and run anywhere**: macOS (Apple Silicon / Intel), native Linux, or Windows PCs running **WSL2 Ubuntu**.
+This harness is optimized for **macOS** (Apple Silicon / Intel), **native Linux**, and **WSL2 Ubuntu** — configured entirely from **bash**.
 
 ---
 
-## Windows + WSL2 Ubuntu + Claude Desktop Architecture
-
-On Windows, **Claude Desktop** is a native Windows GUI app, while Node 22+, FFmpeg, Python, and Chromium headless renders run fastest inside **WSL2 Ubuntu's ext4 filesystem**. Meanwhile, **Blender** gets maximum GPU acceleration when running natively on Windows.
+## macOS & WSL2 Ubuntu Architecture
 
 ```mermaid
 flowchart LR
-    subgraph Win["Windows Host"]
-        CD["Claude Desktop GUI\n(%APPDATA%/Claude/claude_desktop_config.json)"]
-        BlenderWin["Blender 4.x Native\n(CUDA / DirectX GPU)\nmcp-for-blender :9876"]
+    subgraph Mac["macOS Host"]
+        CDMac["Claude Desktop (macOS)\n~/Library/Application Support/Claude/"]
+        CCMac["Claude Code CLI\n(Native Terminal + Metal Blender)"]
     end
 
-    subgraph WSL["WSL2 Ubuntu (ext4: ~/Projects/lets-try-vidoes)"]
-        CC["Claude Code CLI\n(claude --model opus)"]
-        MCP["harness/mcp_motion_harness.py\n(Launched via wsl.exe)"]
-        Node["Node 22.19+ / HyperFrames / Three.js"]
-        FF["FFmpeg + FFprobe"]
-        Renders["renders/<project>/test-10s.mp4"]
+    subgraph WinWSL["Windows Host + WSL2 Ubuntu"]
+        CDWin["Claude Desktop GUI\n(%APPDATA%/Claude/claude_desktop_config.json)"]
+        BlenderWin["Optional: Blender 4.x GPU\n(localhost:9876 mirrored)"]
+        subgraph WSL["WSL2 Ubuntu (ext4: ~/Projects/lets-try-vidoes)"]
+            CCWsl["Claude Code CLI\n(claude --model opus)"]
+            MCP["harness/mcp_motion_harness.py\n(Launched via wsl.exe)"]
+            Tools["Node 22.19+ · FFmpeg · Python3"]
+            Renders["renders/<project>/test-10s.mp4"]
+        end
     end
 
-    CD -->|"wsl.exe -d Ubuntu-26.04 -- python3 ..."| MCP
-    CD -->|"uvx mcp-for-blender"| BlenderWin
-    CC --> MCP
-    MCP --> Node & FF --> Renders
-    MCP -.->|"Mirrored localhost:9876 (.wslconfig)"| BlenderWin
+    CDWin -->|"wsl.exe -d Ubuntu-26.04 -- python3 ..."| MCP
+    CCWsl --> MCP
+    MCP --> Tools --> Renders
+    MCP -.->|"Mirrored localhost:9876"| BlenderWin
 ```
 
 ---
 
-## Platform Setup Commands
+## Setup Commands
 
-### 1. Windows + WSL2 Ubuntu (Recommended PC Setup)
+### 1. macOS (Apple Silicon / Intel)
 
-1. **Keep the repo inside WSL2 ext4** (`~/Projects/lets-try-vidoes`), never under `/mnt/c/...` (avoids 5–10x slower `npm install`).
+```bash
+brew install ffmpeg node python uv
+git clone <your-repo-url> && cd lets-try-vidoes
+bash scripts/bootstrap.sh --link-global --write-desktop
+python3 harness/validate_claude_setup.py
+```
+
+- `bootstrap.sh` resolves your absolute `python3` binary (so macOS GUI launchd PATH limits never affect Claude Desktop) and writes `~/Library/Application Support/Claude/claude_desktop_config.json`.
+
+### 2. WSL2 Ubuntu (Recommended PC Setup)
+
+1. **Clone inside the WSL2 ext4 filesystem** (`~/Projects/lets-try-vidoes`), not `/mnt/c/...` (5–10x faster `npm` and render I/O).
 2. **Install core tools inside Ubuntu WSL2**:
    ```bash
    sudo apt update && sudo apt install -y ffmpeg python3 git curl
    # Install Node 22.19+ (via nvm)
    curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.1/install.sh | bash
    nvm install 22 && nvm use 22
-   # Optional: Headless Chromium libs for HyperFrames / Three.js capture
+   # Optional: Headless Chromium shared libs for browser 3D / Playwright capture
    sudo apt install -y libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2t64
    ```
-3. **Enable Mirrored Networking** (for Windows Blender GPU ↔ WSL2 bridge) in `%USERPROFILE%\.wslconfig`:
-   ```ini
-   [wsl2]
-   networkingMode=mirrored
-   ```
-4. **Run the single bash bootstrapper right inside WSL2 Ubuntu** (no PowerShell required):
+3. **Run the single bash bootstrapper right inside WSL2 Ubuntu**:
    ```bash
    bash scripts/bootstrap.sh --link-global --write-desktop
+   python3 harness/validate_claude_setup.py
    ```
-   This automatically finds Windows `%APPDATA%\Claude\claude_desktop_config.json` from inside WSL2, backs it up, and wires Claude Desktop to launch `mcp_motion_harness.py` via `wsl.exe`. *(PowerShell `.\scripts\bootstrap.ps1 -WriteDesktop` also remains available if you prefer.)*
-
-### 2. macOS (Apple Silicon / Intel)
-
-1. **Install core tools**:
-   ```bash
-   brew install ffmpeg node python uv
-   ```
-2. **Bootstrap skills & Claude Desktop config**:
-   ```bash
-   bash scripts/bootstrap.sh --link-global --write-desktop
-   ```
-   Add `--with-blender` if using Blender MCP.
-
-### 3. Native Linux (Ubuntu / Debian)
-
-```bash
-sudo apt update && sudo apt install -y ffmpeg python3 git curl
-bash scripts/bootstrap.sh --link-global
-```
+   - Automatically locates your Windows `%APPDATA%/Claude/claude_desktop_config.json` from inside WSL2, creates a timestamped backup, and configures Claude Desktop to launch `harness/mcp_motion_harness.py` via `wsl.exe`.
+   - Built-in workspace file tools (`list_workspace_files`, `read_workspace_file`, `write_workspace_file`) run in pure Python inside WSL2, so no Windows-side Node or `npx` is needed.
+4. **Optional GPU Blender Bridge**: If using Blender 3D, install Blender on the host with `mcp-for-blender` on port `9876` and enable `networkingMode=mirrored` in `.wslconfig`.
 
 ---
 
@@ -83,4 +73,4 @@ bash scripts/bootstrap.sh --link-global
 | Client | How Skills Load | How Tools Execute |
 |--------|----------------|-------------------|
 | **Claude Code CLI** | Automatically reads `CLAUDE.md` + `.claude/skills/*` in repo root | Built-in `Bash` + `.mcp.json` (`motion-studio-harness`) |
-| **Claude Desktop** | Upload generated zips from `dist/desktop-skills/*.zip` in **Settings → Capabilities → Skills** | Calls `motion-studio-harness` MCP tools (`harness_doctor`, `scaffold_experiment`, `render_10s_test`, `inspect_render_qa`, `generate_youtube_package`) |
+| **Claude Desktop** | Upload all 5 zips from `dist/desktop-skills/*.zip` in **Settings → Capabilities → Skills** | Calls `motion-studio-harness` MCP tools (`harness_doctor`, `scaffold_experiment`, `render_10s_test`, `inspect_render_qa`, `generate_youtube_package`) |

@@ -12,7 +12,7 @@
 |---|------|------|-----------------|---------|-------------------|
 | 01 | **HyperFrames** | `heygen-com/hyperframes` | `npx skills add heygen-com/hyperframes` -> `npx hyperframes init my-video` -> `npx hyperframes preview` / `render` (or Claude plugin: `claude plugin marketplace add heygen-com/hyperframes`) | Node >= 22.19, FFmpeg | Apache-2.0. HTML/GSAP-to-MP4 engine. |
 | 02 | **FFmpeg** | `FFmpeg/FFmpeg` | macOS: `brew install ffmpeg`; Ubuntu/WSL: `sudo apt install -y ffmpeg`; Windows: `winget install Gyan.FFmpeg` | Native binary | LGPL / GPL (depending on build flags). Essential for mux, trim, probe, frame QA. |
-| 03 | **Blender MCP** | `ahujasid/mcp-for-blender` | macOS/Linux: `curl -LsSf https://www.mcp-for-blender.com/install.sh \| sh`; Windows PS: `irm https://www.mcp-for-blender.com/install.ps1 \| iex`; Manual: `claude mcp add blender uvx mcp-for-blender` | Blender 3.0+, Python 3.10+, `uv` | GPL-3.0. Core is free; some optional extras have paid tiers. Inspect remote scripts before running. |
+| 03 | **Blender MCP** | `ahujasid/mcp-for-blender` | macOS/Linux/WSL: `curl -LsSf https://www.mcp-for-blender.com/install.sh \| sh` or `claude mcp add blender uvx mcp-for-blender` | Blender 3.0+, Python 3.10+, `uv` | GPL-3.0. Core is free; some optional extras have paid tiers. Inspect remote scripts before running. |
 
 ## Physics, Camera, Film Look, Audio-in-Code
 
@@ -46,9 +46,9 @@
 |---|------|------|-----------------|---------|-------------------|
 | 15 | **LYGIA** | `patriciogonzalezvivo/lygia` | `npx degit https://github.com/patriciogonzalezvivo/lygia.git lygia` | GLSL/Shader setup | **Prosperity + Patron license**: free for non-commercial; commercial use requires sponsor/commercial license. |
 | 16 | **Lottie Motion Skill** | `LottieFiles/motion-design-skill` | `npx skills add LottieFiles/motion-design-skill` | Any animation tool | MIT. Teaches easing, timing, choreography before coding. |
-| 17 | **Motion Skills** | `iart-ai/motion-skills` | `npx skills add iart-ai/motion-skills` | Local preview studio | MIT. 10 skills for explainers, charts, launch videos (optional MCP needs API key). |
+| 17 | **Explainer & Stickman Skills** | Built-in (`.claude/skills/explainer-studio`, `stickman-studio`) | Included in this repository | Node or HTML5 Canvas + FFmpeg | First-principles explainers, diagrams, isometric, whiteboard, and stickman directors. |
 | 18 | **Blender Skills** | `arjun988/blender-skills` | `git clone https://github.com/arjun988/blender-skills.git` -> copy `.claude/skills` | Blender MCP (03) | MIT. Modeling, materials, rigging, export habits for Claude. |
-| 19 | **Claude Code** | `anthropics/claude-code` | macOS/Linux/WSL: `curl -fsSL https://claude.ai/install.sh \| bash`; Win PS: `irm https://claude.ai/install.ps1 \| iex` | Paid Claude plan or API | Core CLI runtime (`claude --model opus`). |
+| 19 | **Claude Code** | `anthropics/claude-code` | macOS/Linux/WSL: `curl -fsSL https://claude.ai/install.sh \| bash` (or `brew install --cask claude-code` on macOS) | Paid Claude plan or API | Core CLI runtime (`claude --model opus`). |
 | 20 | **Claude Skills** | `anthropics/skills` | `/plugin marketplace add anthropics/skills` | Claude Code | Per-skill license. Reference agent skill patterns. |
 
 ---

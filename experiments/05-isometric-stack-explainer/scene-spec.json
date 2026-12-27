@@ -1,0 +1,45 @@
+{
+  "project": "isometric-stack-explainer",
+  "title": "How An AI Video Harness Compiles Code To Film",
+  "target_keyword": "isometric explainer animation",
+  "toolset": ["html-css-3d", "svg", "ffmpeg"],
+  "format": {
+    "aspect_ratio": "16:9",
+    "width": 1920,
+    "height": 1080,
+    "fps": 30,
+    "test_duration_sec": 10,
+    "full_duration_sec": 24
+  },
+  "style": {
+    "palette": ["#F8FAFC", "#0F172A", "#2563EB", "#60A5FA"],
+    "ground": "light_editorial",
+    "loop_seamless": false
+  },
+  "scenes": [
+    {
+      "id": "base_layer",
+      "chapter_label": "Layer 1: Script & Safe Framing",
+      "start_sec": 0.0,
+      "end_sec": 3.5,
+      "overlay_text": "ONE STAGE. ZERO SLIDES.",
+      "3d_action": "Base isometric slab lands with 3-face value shading"
+    },
+    {
+      "id": "stack_build",
+      "chapter_label": "Layer 2: Deterministic Z-Stack",
+      "start_sec": 3.5,
+      "end_sec": 7.0,
+      "overlay_text": "Z-LIFT ARCHITECTURE",
+      "3d_action": "Middle Render Engine & Top QA layers drop in bottom-to-top along Z"
+    },
+    {
+      "id": "packet_flow",
+      "chapter_label": "Layer 3: Signal Flow To MP4",
+      "start_sec": 7.0,
+      "end_sec": 10.0,
+      "overlay_text": "CRISP 1080P MP4 + SEO",
+      "3d_action": "SVG packet dot travels along isometric connector to output badge"
+    }
+  ]
+}

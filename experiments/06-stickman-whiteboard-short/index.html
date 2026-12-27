@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Stickman Whiteboard Short (Paper Minimal f(t))</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 1080px; height: 1920px; overflow: hidden; background: #FDFDFC; font-family: system-ui, -apple-system, sans-serif; }
+    canvas { display: block; width: 1080px; height: 1920px; }
+  </style>
+</head>
+<body>
+  <canvas id="stage" width="1080" height="1920"></canvas>
+  <script>
+    const canvas = document.getElementById('stage');
+    const ctx = canvas.getContext('2d');
+    const W = 1080, H = 1920, DURATION = 10.0;
+
+    function drawPaperGrid() {
+      ctx.fillStyle = '#FDFDFC';
+      ctx.fillRect(0, 0, W, H);
+      ctx.strokeStyle = 'rgba(76, 90, 105, 0.045)';
+      ctx.lineWidth = 1;
+      for (let x = 0; x <= W; x += 64) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 1380); ctx.stroke();
+      }
+      for (let y = 0; y <= 1380; y += 64) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+      }
+    }
+
+    function drawStickman(x, groundY, lean, armAngle, mood) {
+      ctx.save();
+      ctx.translate(x, groundY);
+      ctx.strokeStyle = '#1E293B';
+      ctx.fillStyle = '#FDFDFC';
+      ctx.lineWidth = 7;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      // Planted legs (stationary feet at x +/- 42)
+      ctx.beginPath();
+      ctx.moveTo(-42, 0); ctx.lineTo(lean * 8, -145);
+      ctx.moveTo(42, 0); ctx.lineTo(lean * 8, -145);
+      ctx.stroke();
+
+      // Slender torso (4-4.5 heads total height)
+      const hipX = lean * 8, hipY = -145;
+      const shX = lean * 24, shY = -285;
+      ctx.beginPath(); ctx.moveTo(hipX, hipY); ctx.lineTo(shX, shY); ctx.stroke();
+
+      // Arms
+      ctx.beginPath();
+      ctx.moveTo(shX, shY + 12);
+      ctx.lineTo(shX - 58, shY + 95);
+      ctx.moveTo(shX, shY + 12);
+      ctx.lineTo(shX + Math.cos(armAngle) * 115, shY + Math.sin(armAngle) * 115);
+      ctx.stroke();
+
+      // Head + hair tufts + expressive face
+      const hx = shX + lean * 6, hy = shY - 58;
+      ctx.beginPath(); ctx.arc(hx, hy, 52, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      // Signature top hair tufts
+      ctx.beginPath();
+      ctx.moveTo(hx - 12, hy - 50); ctx.quadraticCurveTo(hx - 24, hy - 74, hx - 2, hy - 66);
+      ctx.moveTo(hx + 6, hy - 51); ctx.quadraticCurveTo(hx + 22, hy - 78, hx + 26, hy - 62);
+      ctx.stroke();
+
+      // Eyes
+      ctx.fillStyle = '#1E293B';
+      ctx.beginPath(); ctx.ellipse(hx - 14, hy - 6, 4.5, 9, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(hx + 14, hy - 6, 4.5, 9, 0, 0, Math.PI * 2); ctx.fill();
+
+      // Mouth by mood
+      ctx.beginPath();
+      if (mood === 'confused') {
+        ctx.moveTo(hx - 14, hy + 20); ctx.quadraticCurveTo(hx, hy + 10, hx + 14, hy + 22);
+      } else if (mood === 'focused') {
+        ctx.arc(hx + 4, hy + 18, 9, 0, Math.PI * 2);
+      } else {
+        ctx.arc(hx, hy + 12, 18, 0.15 * Math.PI, 0.85 * Math.PI);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawCaption(text) {
+      // Safe Shorts zone above bottom 380px
+      ctx.fillStyle = '#595F5A';
+      ctx.font = '600 44px system-ui, -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(text, 500, 1450);
+    }
+
+    window.__renderAtTime = function (tSec) {
+      const t = Math.max(0, Math.min(DURATION, tSec));
+      drawPaperGrid();
+
+      // Top visual keyword (1-4 spoken words, lots of whitespace)
+      ctx.fillStyle = '#1E293B';
+      ctx.font = '800 72px system-ui, -apple-system, sans-serif';
+      ctx.textAlign = 'left';
+
+      if (t < 3.5) {
+        ctx.fillText('10 MESSY CLIPS', 110, 320);
+        drawStickman(310, 1180, -0.4, 0.6, 'confused');
+        // Messy squiggle prop
+        ctx.strokeStyle = '#EF4444'; ctx.lineWidth = 6;
+        ctx.beginPath();
+        for (let i = 0; i < 14; i++) {
+          const px = 560 + i * 24, py = 740 + Math.sin(i * 1.9 + t * 2) * 55;
+          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+        drawCaption('One clear line beats ten messy clips.');
+      } else if (t < 7.0) {
+        const k = Math.min(1, (t - 3.5) / 2.2);
+        ctx.fillText('ONE BEAT AT A TIME', 110, 320);
+        drawStickman(310, 1180, 0.35, -0.55 + Math.sin(k * Math.PI) * 0.25, 'focused');
+        // Progressive amber stroke draw-on
+        ctx.strokeStyle = '#F59E0B'; ctx.lineWidth = 10;
+        ctx.beginPath();
+        ctx.moveTo(450, 860);
+        ctx.lineTo(450 + 380 * k, 860 - 190 * k);
+        ctx.stroke();
+        if (k > 0.85) {
+          ctx.strokeStyle = '#1E293B'; ctx.lineWidth = 7;
+          ctx.strokeRect(810, 610, 120, 120);
+        }
+        drawCaption('Draw one idea per spoken beat.');
+      } else {
+        ctx.fillText('EARNS EVERY SECOND', 110, 320);
+        drawStickman(310, 1180, 0.1, 1.1, 'happy');
+        ctx.strokeStyle = '#16A34A'; ctx.lineWidth = 12;
+        ctx.beginPath(); ctx.moveTo(640, 760); ctx.lineTo(710, 830); ctx.lineTo(840, 650); ctx.stroke();
+        drawCaption('Viewers stay when every frame lands.');
+      }
+    };
+
+    const start = performance.now();
+    function tick(now) {
+      if (!window.__manualMode) {
+        window.__renderAtTime(((now - start) / 1000) % DURATION);
+        requestAnimationFrame(tick);
+      }
+    }
+    requestAnimationFrame(tick);
+  </script>
+</body>
+</html>

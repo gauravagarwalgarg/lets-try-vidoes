@@ -1,10 +1,12 @@
-# lets-try-vidoes — Portable 3D Motion Studio & YouTube AI Harness
+# lets-try-vidoes — Portable 3D, Explainer & Stickman AI Video Harness
 
-A first-principles, cross-platform AI harness for **Claude Code** and **Claude Desktop** that turns a simple idea into a **rendered 3D/motion MP4**, passes **visual frame QA**, and outputs a **complete, copy-paste-ready YouTube upload package** (3 title variants, `<5000` char SEO description, `0:00` chapters, tags, and A/B thumbnail concepts).
+A first-principles, cross-platform AI harness for **Claude Code** and **Claude Desktop** (on **macOS**, **Linux**, and **WSL2 Ubuntu**) that turns a simple idea into a **rendered 3D / explainer / stickman MP4**, passes **multi-beat visual QA**, and outputs a **complete, copy-paste-ready YouTube upload package** (3 title variants, `<5000` char SEO description, `0:00` chapters, tags, and A/B thumbnail concepts).
 
-Built on two integrated skill layers plus a pure-Python MCP server:
-- **YouTube Growth & Scripting Layer (`.claude/skills/youtube`)** — 14 sub-skills for channel audits, retention scripting, hooks, Shorts, thumbnails, SEO, and upload metadata packages.
-- **3D Motion Studio Layer (`.claude/skills/motion-3d-studio`)** — code-driven 2D/3D video production across `HyperFrames`, `FFmpeg`, `Blender MCP`, `Three.js`, `Rapier`, `Theatre.js`, `Postprocessing`, `Tone.js`, `Remotion`, and `Manim`.
+Built on four integrated skill layers plus a pure-Python MCP server:
+- **YouTube Growth & Scripting (`.claude/skills/youtube`)** — 14 sub-skills for channel audits, retention scripting, hooks, Shorts, thumbnails, SEO, and upload metadata packages.
+- **3D Motion Studio (`.claude/skills/motion-3d-studio`)** — code-driven 2D/3D video production across `HyperFrames`, `FFmpeg`, `Blender MCP`, `Three.js`, `Rapier`, `Theatre.js`, `Postprocessing`, `Tone.js`, `Remotion`, and `Manim`.
+- **Explainer Studio (`.claude/skills/explainer-studio`)** — one-stage continuity for 2.5D isometric builds, progressive diagrams, whiteboard draw-on, factual repo launch videos, wrapped batch recaps, and dual-aspect overlap QA.
+- **Stickman Studio (`.claude/skills/stickman-studio`)** — character-driven stickman & paper-grid explainers with word-onset visual pacing and `-14 LUFS` broadcast audio guidelines.
 
 ---
 
@@ -12,10 +14,10 @@ Built on two integrated skill layers plus a pure-Python MCP server:
 
 ```mermaid
 flowchart LR
-    A["1. Simple Idea\nor Reference Clip"] --> B["2. YouTube Script &\nMinimal Toolset"]
+    A["1. Simple Idea\nor Repo / Data"] --> B["2. YouTube Script &\nMinimal Toolset"]
     B --> C["3. Deterministic\nscene-spec.json"]
     C --> D["4. 10s Test Render\n(or 1 Blender Still)"]
-    D --> E["5. Visual Self-QA\n(ffprobe + 3 PNG frames)"]
+    D --> E["5. Visual Self-QA\n(ffprobe + 6-Beat Sheet)"]
     E -->|Fix Once| D
     E -->|Approved| F["6. Full MP4 +\nYouTube Upload Package"]
 ```
@@ -24,56 +26,55 @@ Read the full Mermaid documentation in [`docs/`](./docs/README.md):
 - [Architecture](./docs/ARCHITECTURE.md)
 - [6-Stage Pipeline & State Machine](./docs/PIPELINE.md)
 - [20-Repo Minimal Toolset Matrix](./docs/TOOLSET_MATRIX.md)
-- [Mac / Linux / Windows + WSL2 Ubuntu Setup](./docs/CROSS_PLATFORM_SETUP.md)
-- [Starter 3D Video Experiments](./docs/SIMPLE_EXPERIMENTS.md)
+- [Mac & WSL2 Ubuntu Setup (Pure Bash)](./docs/CROSS_PLATFORM_SETUP.md)
+- [Starter Video Experiments](./docs/SIMPLE_EXPERIMENTS.md)
 
 ---
 
-## Quick Start (Any PC: Mac, Linux, or Windows via WSL2 Ubuntu)
+## Quick Start (macOS & WSL2 Ubuntu)
 
-### Option A: Claude Code CLI (Recommended for Local Development)
+### Option A: Claude Code CLI
 
 1. **Install prerequisites** (`python3`, `ffmpeg`, `node >= 22.19`):
    - **macOS**: `brew install ffmpeg node python uv`
-   - **Ubuntu / WSL2 Ubuntu**: `sudo apt update && sudo apt install -y ffmpeg python3 git curl` (plus Node 22+ via `nvm`)
+   - **WSL2 Ubuntu / Linux**: `sudo apt update && sudo apt install -y ffmpeg python3 git curl` (plus Node 22+ via `nvm`)
 2. **Bootstrap skills & config**:
    ```bash
    bash scripts/bootstrap.sh --link-global
    ```
-3. **Launch Claude Code inside this repo**:
+3. **Verify Claude setup & launch**:
    ```bash
+   python3 harness/validate_claude_setup.py
    claude --model opus
    ```
-   Try:
-   - `Run /harness on experiment 01-threejs-3d-cube-short end to end`
-   - `/youtube ideate` or `/studio toolset`
 
-### Option B: Claude Desktop Harness (GUI + MCP Tools + Skills No PowerShell Required)
+### Option B: Claude Desktop Harness (Mac & WSL2 Ubuntu)
 
-1. **On macOS, Linux, or directly inside WSL2 Ubuntu** (one bash command no PowerShell needed):
+1. **Run one bash command** on macOS, Linux, or directly inside WSL2 Ubuntu:
    ```bash
    bash scripts/bootstrap.sh --write-desktop
    ```
    - On **macOS**, it resolves your `python3` path and updates `~/Library/Application Support/Claude/claude_desktop_config.json`.
-   - On **WSL2 Ubuntu**, it automatically locates your Windows `%APPDATA%\Claude\claude_desktop_config.json` and wires Windows Claude Desktop to launch `harness/mcp_motion_harness.py` via `wsl.exe` (with zero Node/Python required on Windows!).
-   *(Optional PowerShell equivalent `.\scripts\bootstrap.ps1 -WriteDesktop` is also available if you prefer PowerShell.)*
+   - On **WSL2 Ubuntu**, it automatically locates your host `%APPDATA%/Claude/claude_desktop_config.json` and wires Claude Desktop to launch `harness/mcp_motion_harness.py` via `wsl.exe`.
 2. **Load Skills in Claude Desktop**:
-   Upload the generated `.zip` bundles from `dist/desktop-skills/` (`motion-youtube-harness.zip`, `motion-3d-studio.zip`, `youtube.zip`) in **Claude Desktop → Settings → Capabilities → Skills**.
+   Upload the 5 generated `.zip` bundles from `dist/desktop-skills/` (`motion-youtube-harness.zip`, `motion-3d-studio.zip`, `explainer-studio.zip`, `stickman-studio.zip`, `youtube.zip`) in **Claude Desktop → Settings → Capabilities → Skills**.
 3. **Restart Claude Desktop** and paste any prompt from [`docs/SIMPLE_EXPERIMENTS.md`](./docs/SIMPLE_EXPERIMENTS.md).
 
 ---
 
-## Starter 3D Experiments
+## Starter Experiments
 
-| Experiment | Stack | Format | What It Builds |
-|-----------|-------|--------|----------------|
+| Experiment | Style / Stack | Format | What It Builds |
+|-----------|---------------|--------|----------------|
 | [`01-threejs-3d-cube-short`](./experiments/01-threejs-3d-cube-short) | `three.js` + `FFmpeg` | `9:16` (`10s`) | Kinetic glass/wireframe 3D cube Short with mobile safe-zone HUD |
 | [`02-rapier-physics-explainer`](./experiments/02-rapier-physics-explainer) | `three.js` + `Rapier` + `FFmpeg` | `9:16` (`10s`) | Real gravity rigid-body blocks explainer (*Hook / Retention / SEO*) |
 | [`03-blender-glass-planet`](./experiments/03-blender-glass-planet) | `Blender MCP` + `FFmpeg` | `16:9` (`5s`) | Frosted glass sphere + glowing torus orbit with still-frame gate |
 | [`04-reference-style-clone`](./experiments/04-reference-style-clone) | `HyperFrames` + `FFmpeg` | Custom | Distills `STYLE.md` from any reference clip with zero copied assets |
+| [`05-isometric-stack-explainer`](./experiments/05-isometric-stack-explainer) | `CSS 3D Iso` + `SVG` | `16:9` / `9:16` (`10s`) | One-stage 2.5D bottom-up Z-stack & exploded architecture explainer |
+| [`06-stickman-whiteboard-short`](./experiments/06-stickman-whiteboard-short) | `Canvas` + `Paper Grid` | `9:16` (`10s`) | Slender expressive stickman with stroke draw-on and safe-zone captions |
 
 ---
 
-## Licenses
+## License
 
-See [`LICENSE`](./LICENSE) for this repository's license. Third-party rendering tools and libraries carry their own upstream licenses (see [`docs/TOOLSET_MATRIX.md`](./docs/TOOLSET_MATRIX.md)).
+See [`LICENSE`](./LICENSE) for this repository's license. Third-party rendering tools and libraries carry their own upstream licenses (summarized in [`docs/TOOLSET_MATRIX.md`](./docs/TOOLSET_MATRIX.md)).

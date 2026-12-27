@@ -1,0 +1,45 @@
+{
+  "project": "stickman-whiteboard-short",
+  "title": "Why Consistent Pacing Beats Random Clips",
+  "target_keyword": "stickman whiteboard animation",
+  "toolset": ["html-canvas", "svg", "ffmpeg"],
+  "format": {
+    "aspect_ratio": "9:16",
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "test_duration_sec": 10,
+    "full_duration_sec": 25
+  },
+  "style": {
+    "palette": ["#FDFDFC", "#1E293B", "#F59E0B", "#595F5A"],
+    "preset": "paper-minimal",
+    "loop_seamless": false
+  },
+  "scenes": [
+    {
+      "id": "confusion",
+      "chapter_label": "The Random AI Problem",
+      "start_sec": 0.0,
+      "end_sec": 3.5,
+      "overlay_text": "One clear line beats ten messy clips.",
+      "action": "Stick figure leans quizzically toward messy tangled squiggle"
+    },
+    {
+      "id": "draw_arrow",
+      "chapter_label": "Word-Synced Whiteboard Draw-On",
+      "start_sec": 3.5,
+      "end_sec": 7.0,
+      "overlay_text": "Draw one idea per spoken beat.",
+      "action": "Stick figure reaches up and draws clean amber arrow to target node"
+    },
+    {
+      "id": "payoff",
+      "chapter_label": "Clean Payoff",
+      "start_sec": 7.0,
+      "end_sec": 10.0,
+      "overlay_text": "Viewers stay when every frame earns its second.",
+      "action": "Stick figure plants hands on hips grinning beside completed checkmark"
+    }
+  ]
+}

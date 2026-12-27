@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>2.5D Isometric Stack Explainer (Dual Aspect f(t))</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #F8FAFC;
+      font-family: Inter, system-ui, -apple-system, sans-serif;
+      color: #0F172A;
+    }
+    .stage {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .headline {
+      position: absolute;
+      top: 7%;
+      left: 7%;
+      max-width: 78%;
+      font-size: clamp(40px, 4.4vw, 76px);
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      line-height: 1.05;
+    }
+    .sub {
+      color: #2563EB;
+      display: block;
+      font-size: 0.55em;
+      font-weight: 700;
+      margin-bottom: 10px;
+      letter-spacing: 0.04em;
+    }
+    .iso-scene {
+      width: 520px;
+      height: 520px;
+      transform-style: preserve-3d;
+      margin-top: 8vh;
+    }
+    .iso-plane {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      transform-style: preserve-3d;
+      transform: rotateX(60deg) rotateZ(45deg);
+    }
+    .slab {
+      position: absolute;
+      inset: 80px;
+      border-radius: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 32px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      box-shadow: 18px 18px 0 rgba(15, 23, 42, 0.16);
+      border: 4px solid #0F172A;
+      transition: none;
+    }
+    #slab1 { background: #DBEAFE; color: #1E3A8A; }
+    #slab2 { background: #93C5FD; color: #0F172A; }
+    #slab3 { background: #2563EB; color: #F8FAFC; }
+  </style>
+</head>
+<body>
+  <div class="stage">
+    <div class="headline">
+      <span class="sub" id="sub">EXPLAINER STAGE</span>
+      <span id="title">ONE STAGE. ZERO SLIDES.</span>
+    </div>
+    <div class="iso-scene" id="scene">
+      <div class="iso-plane">
+        <div class="slab" id="slab1">01 · SCRIPT &amp; SPEC</div>
+        <div class="slab" id="slab2">02 · RENDER ENGINE</div>
+        <div class="slab" id="slab3">03 · QA &amp; YOUTUBE</div>
+      </div>
+    </div>
+  </div>
+  <script>
+    const DURATION = 10.0;
+    const s1 = document.getElementById('slab1');
+    const s2 = document.getElementById('slab2');
+    const s3 = document.getElementById('slab3');
+    const subEl = document.getElementById('sub');
+    const titleEl = document.getElementById('title');
+    const sceneEl = document.getElementById('scene');
+
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+    const easeOutBack = (u) => {
+      const c1 = 1.70158, c3 = c1 + 1;
+      return 1 + c3 * Math.pow(u - 1, 3) + c1 * Math.pow(u - 1, 2);
+    };
+
+    window.__renderAtTime = function (tSec) {
+      const t = clamp(tSec, 0, DURATION);
+      const u1 = easeOutBack(clamp(t / 1.4, 0, 1));
+      const u2 = easeOutBack(clamp((t - 2.6) / 1.4, 0, 1));
+      const u3 = easeOutBack(clamp((t - 5.4) / 1.4, 0, 1));
+      const explode = clamp((t - 7.2) / 1.8, 0, 1);
+
+      const z1 = 0;
+      const z2 = (70 + explode * 45) * u2;
+      const z3 = (140 + explode * 90) * u3;
+
+      s1.style.opacity = clamp(u1, 0, 1);
+      s1.style.transform = `translateZ(${z1}px)`;
+
+      s2.style.opacity = t >= 2.6 ? clamp(u2, 0, 1) : 0;
+      s2.style.transform = `translateZ(${z2}px)`;
+
+      s3.style.opacity = t >= 5.4 ? clamp(u3, 0, 1) : 0;
+      s3.style.transform = `translateZ(${z3}px)`;
+
+      // Subtle continuous camera drift
+      sceneEl.style.transform = `translateY(${Math.sin(t * 0.7) * 6}px)`;
+
+      if (t < 3.5) {
+        subEl.textContent = 'ONE CONTINUOUS STAGE';
+        titleEl.textContent = 'ONE STAGE. ZERO SLIDES.';
+      } else if (t < 7.0) {
+        subEl.textContent = 'Z-LIFT ARCHITECTURE';
+        titleEl.textContent = 'BOTTOM-UP 2.5D STACK';
+      } else {
+        subEl.textContent = 'EXPLODED QA CHECK';
+        titleEl.textContent = 'CRISP 1080P MP4 + SEO';
+      }
+    };
+
+    const start = performance.now();
+    function tick(now) {
+      if (!window.__manualMode) {
+        window.__renderAtTime(((now - start) / 1000) % DURATION);
+        requestAnimationFrame(tick);
+      }
+    }
+    requestAnimationFrame(tick);
+  </script>
+</body>
+</html>

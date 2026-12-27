@@ -200,7 +200,16 @@ def select_toolset(
             repos.append({"id": "04", "name": "Rapier", "repo": "dimforge/rapier", "install": "npm install @dimforge/rapier3d-compat"})
         if needs_film_look:
             repos.append({"id": "06", "name": "Postprocessing", "repo": "pmndrs/postprocessing", "install": "npm install three postprocessing"})
-        add_later.append("Theatre.js (05) for keyframed camera curves note studio is AGPL-3.0 and repo quiet since 2024.")
+        add_later.append("Theatre.js (05) for keyframed camera curves; note studio is AGPL-3.0 and repo quiet since 2024.")
+    elif any(k in goal_norm for k in ("stickman", "whiteboard", "doodle", "scribe", "character")):
+        repos.append({"id": "01", "name": "HyperFrames / Canvas", "repo": "heygen-com/hyperframes", "install": "npx skills add heygen-com/hyperframes"})
+        repos.append({"id": "02", "name": "FFmpeg", "repo": "FFmpeg/FFmpeg", "install": "brew install ffmpeg / apt install ffmpeg"})
+        add_later.append("Optional narration track mixed at -14 LUFS with -9 dB BGM sidechain ducking.")
+    elif any(k in goal_norm for k in ("isometric", "diagram", "explainer", "repo launch", "wrapped")):
+        repos.append({"id": "01", "name": "HyperFrames / SVG+Canvas", "repo": "heygen-com/hyperframes", "install": "npx skills add heygen-com/hyperframes"})
+        repos.append({"id": "08", "name": "GSAP", "repo": "greensock/GSAP", "install": "npm install gsap"})
+        repos.append({"id": "02", "name": "FFmpeg", "repo": "FFmpeg/FFmpeg", "install": "brew install ffmpeg / apt install ffmpeg"})
+        add_later.append("Three.js OrthographicCamera (09) for true 3D isometric meshes.")
     else:
         repos.append({"id": "01", "name": "HyperFrames", "repo": "heygen-com/hyperframes", "install": "npx skills add heygen-com/hyperframes && npx hyperframes init my-video"})
         repos.append({"id": "02", "name": "FFmpeg", "repo": "FFmpeg/FFmpeg", "install": "brew install ffmpeg / apt install ffmpeg"})
@@ -373,7 +382,7 @@ def inspect_render_qa(project_name: str, video_filename: str = "test-10s.mp4") -
                 "-i",
                 str(mp4_path),
                 "-vf",
-                f"fps=3/{max(duration, 1.0):.2f},scale=360:-1,tile=3x1",
+                f"fps=6/{max(duration, 1.0):.2f},scale=360:-1,tile=3x2",
                 "-frames:v",
                 "1",
                 str(sheet_path),
