@@ -435,6 +435,20 @@ def render_10s_test(project_name: str, duration_sec: int = 10) -> dict[str, Any]
 
     out_mp4 = proj_dir / "test-10s.mp4"
     render_sh = proj_dir / "render.sh"
+    spec_path = proj_dir / "scene-spec.json"
+    width, height, fps = 1080, 1920, 30
+    title_text = slug.replace("-", " ").upper()
+    if spec_path.exists():
+        try:
+            spec = json.loads(spec_path.read_text(encoding="utf-8"))
+            fmt = spec.get("format", {})
+            width = int(fmt.get("width", width))
+            height = int(fmt.get("height", height))
+            fps = int(fmt.get("fps", fps))
+            title_text = str(spec.get("title", title_text))[:42]
+        except Exception:
+            pass
+
     engine_used = "unknown"
     logs = ""
 
@@ -451,22 +465,56 @@ def render_10s_test(project_name: str, duration_sec: int = 10) -> dict[str, Any]
         if proc.returncode == 0 and out_mp4.exists():
             engine_used = "project_render_sh"
 
+    # Generic deterministic Playwright capture for any index.html with window.__renderAtTime(t)
+    index_html = proj_dir / "index.html"
+    if not out_mp4.exists() and index_html.exists() and shutil.which("node"):
+        pw_check = subprocess.run(["node", "-e", "require('playwright')"], capture_output=True, check=False)
+        if pw_check.returncode == 0:
+            frames_dir = proj_dir / "frames"
+            frames_dir.mkdir(parents=True, exist_ok=True)
+            capture_js = (
+                "const { chromium } = require('playwright'); const path = require('path');"
+                "(async () => {"
+                f" const dur = {int(duration_sec)}, fps = {int(fps)}, total = dur * fps;"
+                " const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader'] });"
+                f" const page = await browser.newPage({{ viewport: {{ width: {width}, height: {height} }} }});"
+                " await page.goto('file://' + path.resolve('index.html'));"
+                " await page.evaluate(() => { window.__manualMode = true; });"
+                " for (let i = 0; i < total; i++) {"
+                "   await page.evaluate((ts) => window.__renderAtTime && window.__renderAtTime(ts), i / fps);"
+                "   await page.screenshot({ path: `frames/frame_${String(i).padStart(4, '0')}.png` });"
+                " }"
+                " await browser.close();"
+                "})();"
+            )
+            cap = subprocess.run(["node", "-e", capture_js], cwd=str(proj_dir), capture_output=True, text=True, timeout=240, check=False)
+            logs = (logs + "\n" + cap.stdout + "\n" + cap.stderr).strip()
+            if cap.returncode == 0 and any(frames_dir.glob("frame_*.png")):
+                enc = subprocess.run(
+                    ["ffmpeg", "-y", "-framerate", str(fps), "-i", str(frames_dir / "frame_%04d.png"), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", str(out_mp4)],
+                    capture_output=True, text=True, timeout=120, check=False,
+                )
+                logs = (logs + "\n" + enc.stderr).strip()
+                if enc.returncode == 0 and out_mp4.exists():
+                    engine_used = "shared_playwright_html_capture"
+
+    # Generic Blender headless runner when build_scene.py + blender binary are present
+    build_py = proj_dir / "build_scene.py"
+    if not out_mp4.exists() and build_py.exists() and shutil.which("blender"):
+        bl = subprocess.run(["blender", "-b", "-P", str(build_py)], cwd=str(proj_dir), capture_output=True, text=True, timeout=300, check=False)
+        logs = (logs + "\n" + bl.stdout + "\n" + bl.stderr).strip()
+        frames_dir = proj_dir / "frames"
+        if bl.returncode == 0 and any(frames_dir.glob("frame_*.png")):
+            enc = subprocess.run(
+                ["ffmpeg", "-y", "-framerate", str(fps), "-i", str(frames_dir / "frame_%04d.png"), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", str(out_mp4)],
+                capture_output=True, text=True, timeout=120, check=False,
+            )
+            logs = (logs + "\n" + enc.stderr).strip()
+            if enc.returncode == 0 and out_mp4.exists():
+                engine_used = "blender_headless_render"
+
     if not out_mp4.exists():
         # Deterministic FFmpeg safe-zone animatic preview fallback when Chromium/Blender isn't wired
-        spec_path = proj_dir / "scene-spec.json"
-        width, height, fps = 1080, 1920, 30
-        title_text = slug.replace("-", " ").upper()
-        if spec_path.exists():
-            try:
-                spec = json.loads(spec_path.read_text(encoding="utf-8"))
-                fmt = spec.get("format", {})
-                width = int(fmt.get("width", width))
-                height = int(fmt.get("height", height))
-                fps = int(fmt.get("fps", fps))
-                title_text = str(spec.get("title", title_text))[:42]
-            except Exception:
-                pass
-
         dur = max(2, min(15, int(duration_sec)))
         safe_title = title_text.replace(":", " ").replace("'", "")
         vf = (
