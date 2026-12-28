@@ -130,6 +130,32 @@ def run_doctor() -> dict[str, Any]:
         pw_detail = str(exc)
     checks["python_playwright"] = {"installed": pw_ok, "detail": pw_detail}
 
+    # Node Playwright + Chromium launch readiness check
+    node_pw_ok = False
+    node_pw_detail = "node not installed"
+    if checks["node"]["installed"]:
+        try:
+            node_env = {**os.environ, "NODE_PATH": str(REPO_ROOT / "node_modules")}
+            npw = subprocess.run(
+                [
+                    "node",
+                    "-e",
+                    "const {chromium}=require('playwright');chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader']}).then(b=>b.close()).then(()=>process.exit(0)).catch(e=>{console.error(e.message.split('\\n')[0]);process.exit(1);})",
+                ],
+                cwd=str(REPO_ROOT),
+                env=node_env,
+                capture_output=True,
+                text=True,
+                timeout=12,
+                check=False,
+            )
+            node_pw_ok = npw.returncode == 0
+            node_pw_detail = "chromium launch OK" if node_pw_ok else (npw.stderr or npw.stdout or "launch failed").strip().splitlines()[0]
+        except Exception as exc:
+            node_pw_ok = False
+            node_pw_detail = str(exc)
+    checks["node_playwright_chromium"] = {"ready": node_pw_ok, "detail": node_pw_detail}
+
     recommendations: list[str] = []
     if not checks["ffmpeg"]["installed"]:
         if prof["system"] == "Darwin":
@@ -141,6 +167,11 @@ def run_doctor() -> dict[str, Any]:
 
     if not node_ok:
         recommendations.append("Install/upgrade Node.js >= 22.19 (recommended via nvm or fnm)")
+
+    if not node_pw_ok:
+        recommendations.append(
+            "Install Playwright Chromium & OS shared libs: npm install -D playwright && npx playwright install chromium && sudo npx playwright install-deps chromium"
+        )
 
     if not checks["blender"]["installed"]:
         if prof["is_wsl"]:
@@ -158,7 +189,7 @@ def run_doctor() -> dict[str, Any]:
         "platform": prof,
         "tools": checks,
         "core_2d_ready": bool(checks["ffmpeg"]["installed"] and node_ok),
-        "browser_3d_ready": bool(checks["ffmpeg"]["installed"] and (checks["node"]["installed"] or checks["python_playwright"]["installed"])),
+        "browser_3d_ready": bool(checks["ffmpeg"]["installed"] and (node_pw_ok or pw_ok)),
         "recommendations": recommendations,
     }
 
@@ -477,8 +508,15 @@ def render_10s_test(project_name: str, duration_sec: int = 10) -> dict[str, Any]
 
     # Generic deterministic Playwright capture for any index.html with window.__renderAtTime(t)
     index_html = proj_dir / "index.html"
+    node_env = {**os.environ, "NODE_PATH": str(REPO_ROOT / "node_modules")}
     if not out_mp4.exists() and index_html.exists() and shutil.which("node"):
-        pw_check = subprocess.run(["node", "-e", "require('playwright')"], capture_output=True, check=False)
+        pw_check = subprocess.run(
+            ["node", "-e", "require('playwright')"],
+            cwd=str(REPO_ROOT),
+            env=node_env,
+            capture_output=True,
+            check=False,
+        )
         if pw_check.returncode == 0:
             frames_dir = proj_dir / "frames"
             frames_dir.mkdir(parents=True, exist_ok=True)
@@ -489,6 +527,7 @@ def render_10s_test(project_name: str, duration_sec: int = 10) -> dict[str, Any]
                 " const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader'] });"
                 f" const page = await browser.newPage({{ viewport: {{ width: {width}, height: {height} }} }});"
                 " await page.goto('file://' + path.resolve('index.html'));"
+                " await page.waitForFunction(() => window.__PLATES_READY === undefined || window.__PLATES_READY === true, null, { timeout: 10000 });"
                 " await page.evaluate(() => { window.__manualMode = true; });"
                 " for (let i = 0; i < total; i++) {"
                 "   await page.evaluate((ts) => window.__renderAtTime && window.__renderAtTime(ts), i / fps);"
@@ -504,17 +543,25 @@ def render_10s_test(project_name: str, duration_sec: int = 10) -> dict[str, Any]
                 "     });"
                 "     if (bad.length) console.log('DOM_QA_WARN_FRAME_' + i + ':' + JSON.stringify(bad));"
                 "   }"
-                "   await page.screenshot({ path: `frames/frame_${String(i).padStart(4, '0')}.png` });"
+                "   await page.screenshot({ path: `frames/frame_${String(i).padStart(4, '0')}.jpg`, type: 'jpeg', quality: 94 });"
                 " }"
                 " await browser.close();"
                 "})();"
             )
-            cap = subprocess.run(["node", "-e", capture_js], cwd=str(proj_dir), capture_output=True, text=True, timeout=240, check=False)
+            cap = subprocess.run(
+                ["node", "-e", capture_js],
+                cwd=str(proj_dir),
+                env=node_env,
+                capture_output=True,
+                text=True,
+                timeout=600,
+                check=False,
+            )
             logs = (logs + "\n" + cap.stdout + "\n" + cap.stderr).strip()
-            if cap.returncode == 0 and any(frames_dir.glob("frame_*.png")):
+            if cap.returncode == 0 and any(frames_dir.glob("frame_*.jpg")):
                 enc = subprocess.run(
-                    ["ffmpeg", "-y", "-framerate", str(fps), "-i", str(frames_dir / "frame_%04d.png"), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", str(out_mp4)],
-                    capture_output=True, text=True, timeout=120, check=False,
+                    ["ffmpeg", "-y", "-framerate", str(fps), "-i", str(frames_dir / "frame_%04d.jpg"), "-vf", "format=yuv420p", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", str(out_mp4)],
+                    capture_output=True, text=True, timeout=180, check=False,
                 )
                 logs = (logs + "\n" + enc.stderr).strip()
                 if enc.returncode == 0 and out_mp4.exists():
@@ -802,7 +849,7 @@ def _parse_script_markdown(text: str) -> dict[str, Any]:
     speakers: list[str] = []
     cursor_sec = 0.0
 
-    ts_range_re = re.compile(r"^(\d+:\d+(?:\.\d+)?)\s*[-–—]\s*(\d+:\d+(?:\.\d+)?)\s*\|\s*(.+)$")
+    ts_range_re = re.compile(r"^(\d+:\d+(?:\.\d+)?)\s*[-– ]\s*(\d+:\d+(?:\.\d+)?)\s*\|\s*(.+)$")
     ts_single_re = re.compile(r"^(\d+:\d+(?:\.\d+)?)\s*\|\s*(.+)$")
     speaker_re = re.compile(r"^([A-Za-z0-9 _.-]{1,24}):\s*(.+)$")
 
@@ -925,15 +972,29 @@ def _build_script_html(spec: dict[str, Any], style_mode: str) -> str:
       const {{ lean = 0, armR = 0.6, armL = 2.4, accent = '#2563EB', mood = 'calm', facing = 1, badge = 'a' }} = opts;
       ctx.save();
       ctx.translate(x, groundY);
+      // Ground shadow
+      ctx.fillStyle = 'rgba(15,23,42,0.12)';
+      ctx.beginPath(); ctx.ellipse(0, 4, 62, 12, 0, 0, Math.PI * 2); ctx.fill();
+
       ctx.strokeStyle = '#1E293B'; ctx.fillStyle = '#FDFDFC'; ctx.lineWidth = 7; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.moveTo(-36, 0); ctx.lineTo(lean * 8, -135); ctx.moveTo(36, 0); ctx.lineTo(lean * 8, -135); ctx.stroke();
-      const sx = lean * 22, sy = -270;
-      ctx.beginPath(); ctx.moveTo(lean * 8, -135); ctx.lineTo(sx, sy); ctx.stroke();
+      // Legs
+      ctx.beginPath(); ctx.moveTo(-32, 0); ctx.lineTo(lean * 8 - 10, -135); ctx.moveTo(32, 0); ctx.lineTo(lean * 8 + 10, -135); ctx.stroke();
+      const sx = lean * 22, sy = -275;
+      // Clothed torso silhouette (hoodie/jacket fill instead of bare 1-line stick)
+      ctx.fillStyle = accent;
       ctx.beginPath();
-      ctx.moveTo(sx, sy + 14); ctx.lineTo(sx + Math.cos(armL) * 95, sy + 14 + Math.sin(armL) * 95);
-      ctx.moveTo(sx, sy + 14); ctx.lineTo(sx + Math.cos(armR) * 105, sy + 14 + Math.sin(armR) * 105);
+      ctx.moveTo(lean * 8 - 28, -135); ctx.lineTo(sx - 34, sy + 6);
+      ctx.quadraticCurveTo(sx, sy - 6, sx + 34, sy + 6);
+      ctx.lineTo(lean * 8 + 28, -135); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      // Sleeves/arms
+      ctx.beginPath();
+      ctx.moveTo(sx - 28, sy + 16); ctx.lineTo(sx + Math.cos(armL) * 95, sy + 16 + Math.sin(armL) * 95);
+      ctx.moveTo(sx + 28, sy + 16); ctx.lineTo(sx + Math.cos(armR) * 105, sy + 16 + Math.sin(armR) * 105);
       ctx.stroke();
+      // Head
       const hx = sx + lean * 6, hy = sy - 54;
+      ctx.fillStyle = '#FDFDFC';
       ctx.beginPath(); ctx.arc(hx, hy, 48, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.strokeStyle = accent; ctx.lineWidth = 7;
       ctx.beginPath();

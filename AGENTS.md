@@ -4,7 +4,7 @@ This repository is a portable, subscription-free AI video studio compatible with
 
 ## Core Guardrails
 
-1. **Deterministic Time `f(t)`**: Every generated HTML/Canvas/Three.js scene MUST expose `window.__renderAtTime(tSeconds)` driven purely by `t` — never `Math.random()`, `Date.now()`, or unpaused CSS transitions.
+1. **Deterministic Time `f(t)`**: Every generated HTML/Canvas/Three.js scene MUST expose `window.__renderAtTime(tSeconds)` driven purely by `t`, never `Math.random()`, `Date.now()`, or unpaused CSS transitions.
 2. **Dual-Aspect Safe Zones**:
    - `9:16` (`1080x1920`): keep focal subjects and text inside `x: 60..920`, `y: 180..1500` (clear of bottom `380px` and right `140px` UI overlays).
    - `16:9` (`1920x1080`): keep `>= 5%` title-safe margin (`>= 14px` minimum edge clearance).

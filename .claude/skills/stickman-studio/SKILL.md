@@ -32,8 +32,16 @@ tools:
 
 ## Reference Files (Load On-Demand)
 
+- `references/cinema-stickman-standard.md` **Mandatory quality bar** (3-layer depth, clothed cel-shaded silhouettes, 1.5-2.5s ECU/MCU/OTS camera cuts, volumetric lighting, kinetic word-highlighted captions, painted-plate compositing).
 - `references/character-acting-guide.md` Slender proportions, exaggerated readable expressions, prop contact, stationary planted feet, and word-onset cue alignment.
 - `references/style-presets.md` Curated visual presets (Warm Paper Hand-Drawn, Dark Noir, Retro CRT, Pixel Theater, Whiteboard Scribe) with colors, typography, and caption rules.
+
+## Visual Quality Reject Gates (Auto-Fail If Triggered)
+
+Reject and rebuild `v1` before showing final delivery if ANY of these appear in `qa_frames/contact_sheet.png`:
+- **Bare wire sticks on flat background**: Characters lack clothed torso/hoodie silhouettes, rim light, or 3-layer depth backgrounds.
+- **Frozen single-camera framing**: Consecutive frames share identical wide camera distance (`> 2.5s` without an ECU/MCU cut, dolly push-in, or dynamic prop action).
+- **Cramped box captions or clipping**: Captions spill outside container bounds or overlap the bottom `380px` / right `140px` Shorts UI zones.
 
 ## Workflow (Dual-Format `16:9` & `9:16`)
 

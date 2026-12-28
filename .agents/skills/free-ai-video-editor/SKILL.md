@@ -15,9 +15,9 @@ editing subscriptions.
 
 ## Local Workspace Layout
 
-- `raw/` — Raw talking-head clips, screen recordings, voiceovers, or music.
-- `assets/b-roll/` — Contextual B-roll clips or reference stills.
-- `renders/<project>/` — Project specs, `v1` draft, `qa_frames/`, `final.mp4`, and `YOUTUBE_UPLOAD_PACKAGE.md`.
+- `raw/`   Raw talking-head clips, screen recordings, voiceovers, or music.
+- `assets/b-roll/`   Contextual B-roll clips or reference stills.
+- `renders/<project>/`   Project specs, `v1` draft, `qa_frames/`, `final.mp4`, and `YOUTUBE_UPLOAD_PACKAGE.md`.
 
 ## Step-by-Step Workflow
 
@@ -34,6 +34,7 @@ editing subscriptions.
 1. Call `inspect_render_qa` on `test-10s.mp4` (or `draft-v1.mp4`).
 2. Open the generated `qa_frames/contact_sheet.png` and `qa_frames/frame_mid.png` using `read_file` to inspect the actual rendered pixels:
    - Check that **zero text is clipped**, microscopic, or overlapping characters/UI overlays.
+   - Verify **cinema visual quality** (3-layer backgrounds, clothed/shaded silhouettes or painted scene plates, dynamic ECU/MCU/OTS shot cuts every 1.5-2.5s, volumetric lighting, kinetic captions).
    - Confirm `yuv420p` pixel format, `h264` codec, zero black/frozen frames (`qa_checks.black_frames == 0`), and `>= 14px` safe margins.
 3. If audio is present, normalize loudness to YouTube broadcast standard (`-14 LUFS`, `-1.5 dBTP`) with `-9 dB` BGM sidechain ducking under speech.
 
