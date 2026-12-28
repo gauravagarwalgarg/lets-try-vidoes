@@ -113,9 +113,36 @@ def validate_experiments() -> list[str]:
     return [e.name for e in exps]
 
 
+def validate_antigravity_setup() -> list[str]:
+    for req in ("GEMINI.md", "AGENTS.md"):
+        p = REPO_ROOT / req
+        assert p.exists() and len(p.read_bytes()) <= 24000, f"{req} missing or exceeds 24KB Antigravity limit"
+
+    skills_json = json.loads((REPO_ROOT / ".agents" / "skills.json").read_text(encoding="utf-8"))
+    entries = [e["path"] for e in skills_json.get("entries", [])]
+    assert ".claude/skills" in entries, ".agents/skills.json must mount .claude/skills"
+
+    plugin_dir = REPO_ROOT / ".agents" / "plugins" / "motion-video-studio"
+    assert (plugin_dir / "plugin.json").exists()
+    assert (plugin_dir / "rules" / "AGENTS.md").exists()
+    assert (plugin_dir / "mcp_config.json").exists()
+
+    agy_skills_dir = REPO_ROOT / ".agents" / "skills"
+    agy_skills: list[str] = []
+    for sdir in sorted(p for p in agy_skills_dir.iterdir() if p.is_dir()):
+        sm = sdir / "SKILL.md"
+        assert sm.exists(), f"Missing SKILL.md in {sdir}"
+        fm = parse_frontmatter(sm.read_text(encoding="utf-8"))
+        assert fm.get("name") == sdir.name, f"Antigravity skill name mismatch: {fm.get('name')} != {sdir.name}"
+        assert len(fm.get("description", "")) > 20
+        agy_skills.append(sdir.name)
+    assert "free-ai-video-editor" in agy_skills
+    return agy_skills
+
+
 def validate_clean_repo_text() -> None:
-    scan_roots = [".claude", "docs", "harness", "experiments", "scripts"]
-    files: list[Path] = [REPO_ROOT / f for f in ("README.md", "CLAUDE.md", ".mcp.json")]
+    scan_roots = [".claude", ".agents", "docs", "harness", "experiments", "scripts"]
+    files: list[Path] = [REPO_ROOT / f for f in ("README.md", "CLAUDE.md", "GEMINI.md", "AGENTS.md", ".mcp.json")]
     for r in scan_roots:
         files.extend(p for p in (REPO_ROOT / r).rglob("*") if p.is_file() and "__pycache__" not in p.parts)
 
@@ -139,12 +166,14 @@ def validate_desktop_zips(expected_skills: list[str]) -> None:
 
 def main() -> None:
     skills = validate_skills()
+    agy_skills = validate_antigravity_setup()
     validate_claude_config()
     exps = validate_experiments()
     validate_clean_repo_text()
     validate_desktop_zips(skills)
-    print("CLAUDE SETUP VALIDATION PASSED")
-    print("Skills:", skills)
+    print("CLAUDE + ANTIGRAVITY SETUP VALIDATION PASSED")
+    print("Claude Skills:", skills)
+    print("Antigravity Native Skills:", agy_skills)
     print("Experiments:", exps)
 
 

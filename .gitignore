@@ -4,7 +4,8 @@ stickman-video-director/
 explainer-video/
 explainer-video-skills/
 
-# Generated outputs & local builds
+# Generated outputs & local builds / raw user media
+raw/
 renders/
 dist/
 node_modules/

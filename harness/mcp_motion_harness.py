@@ -394,13 +394,23 @@ def inspect_render_qa(project_name: str, video_filename: str = "test-10s.mp4") -
         if sheet_path.exists():
             extracted.append(str(sheet_path))
 
+    black_events = 0
+    if shutil.which("ffmpeg"):
+        blk = subprocess.run(
+            ["ffmpeg", "-i", str(mp4_path), "-vf", "blackdetect=d=0.4:pix_th=0.10", "-an", "-f", "null", "-"],
+            capture_output=True, text=True, timeout=20, check=False,
+        )
+        black_events = len(re.findall(r"black_start:", blk.stderr or ""))
+
     checklist = {
         "valid_mp4": probe.get("size_bytes", 0) > 0 and "error" not in probe,
         "universal_yuv420p": probe.get("pix_fmt") == "yuv420p",
+        "h264_codec": probe.get("codec") == "h264",
+        "black_frame_segments": black_events,
         "extracted_frames_count": len(extracted),
-        "manual_visual_checks_required": [
-            "Open extracted QA frames to verify typography is not cut off or inside Shorts bottom 380px / right 140px UI zone.",
-            "Confirm 3D subject is centered, well-lit, and contrasts cleanly with background.",
+        "multimodal_visual_qa_required": [
+            "Read qa_frames/contact_sheet.png and qa_frames/frame_mid.png with read_file to inspect actual pixels.",
+            "Confirm zero cut-off text, zero character/bubble overlaps, and clear Shorts bottom 380px / right 140px safe zones.",
         ],
     }
 
@@ -482,6 +492,18 @@ def render_10s_test(project_name: str, duration_sec: int = 10) -> dict[str, Any]
                 " await page.evaluate(() => { window.__manualMode = true; });"
                 " for (let i = 0; i < total; i++) {"
                 "   await page.evaluate((ts) => window.__renderAtTime && window.__renderAtTime(ts), i / fps);"
+                "   if (i === 0 || i === Math.floor(total / 2) || i === total - 1) {"
+                "     const bad = await page.evaluate(() => {"
+                "       const W = window.innerWidth, H = window.innerHeight, errs = [];"
+                "       document.querySelectorAll('div,span,p,h1,h2').forEach(el => {"
+                "         if (!el.innerText || !el.innerText.trim() || el.children.length > 2) return;"
+                "         const r = el.getBoundingClientRect();"
+                "         if (r.width === 0 || r.height === 0) return;"
+                "         if (r.left < 14 || r.right > W - 14 || r.top < 14 || r.bottom > H - 14) errs.push('CLIP:' + el.innerText.slice(0,24));"
+                "       }); return errs;"
+                "     });"
+                "     if (bad.length) console.log('DOM_QA_WARN_FRAME_' + i + ':' + JSON.stringify(bad));"
+                "   }"
                 "   await page.screenshot({ path: `frames/frame_${String(i).padStart(4, '0')}.png` });"
                 " }"
                 " await browser.close();"
@@ -1021,6 +1043,54 @@ def _build_script_html(spec: dict[str, Any], style_mode: str) -> str:
 """
 
 
+def inspect_raw_media(subdir: str = "raw") -> dict[str, Any]:
+    """Inspect local raw video/audio assets inside raw/ or assets/b-roll/ with ffprobe."""
+    target = _resolve_repo_path(subdir)
+    if not target.exists():
+        return {"dir": subdir, "exists": False, "clips": [], "note": f"Create {subdir}/ and drop clips inside to edit."}
+    exts = {".mp4", ".mov", ".mkv", ".webm", ".wav", ".mp3", ".m4a", ".png", ".jpg"}
+    clips = []
+    for p in sorted(target.rglob("*")):
+        if p.is_file() and p.suffix.lower() in exts:
+            info = _probe_media(p) if p.suffix.lower() not in (".png", ".jpg") else {"type": "image", "size_bytes": p.stat().st_size}
+            clips.append({"rel_path": p.relative_to(REPO_ROOT).as_posix(), "probe": info})
+    return {"dir": subdir, "exists": True, "count": len(clips), "clips": clips}
+
+
+def trim_silence_cut(
+    input_rel_path: str,
+    project_name: str,
+    silence_db: str = "-35dB",
+    min_silence_sec: float = 0.45,
+) -> dict[str, Any]:
+    """Trim dead air / silence from a local clip in raw/ and normalize to -14 LUFS."""
+    if not shutil.which("ffmpeg"):
+        return {"status": "blocked_missing_ffmpeg", "message": "FFmpeg is required to trim raw clips."}
+    src = _resolve_repo_path(input_rel_path)
+    if not src.exists() or not src.is_file():
+        raise FileNotFoundError(f"Input clip not found: {input_rel_path}")
+    slug = _safe_slug(project_name)
+    proj_dir = (RENDERS_DIR / slug).resolve()
+    proj_dir.mkdir(parents=True, exist_ok=True)
+    out_mp4 = proj_dir / "trimmed-v1.mp4"
+    af = (
+        f"silenceremove=start_periods=1:start_silence=0.15:start_threshold={silence_db}:"
+        f"stop_periods=-1:stop_duration={min_silence_sec}:stop_threshold={silence_db},"
+        f"loudnorm=I=-14:TP=-1.5:LRA=11"
+    )
+    proc = subprocess.run(
+        [
+            "ffmpeg", "-y", "-i", str(src), "-af", af,
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18",
+            "-c:a", "aac", "-b:a", "192k", "-ar", "48000", str(out_mp4),
+        ],
+        capture_output=True, text=True, timeout=300, check=False,
+    )
+    if proc.returncode != 0 or not out_mp4.exists():
+        raise RuntimeError(f"FFmpeg silence trim failed: {proc.stderr[-600:]}")
+    return {"project": slug, "output_path": str(out_mp4), "probe": _probe_media(out_mp4)}
+
+
 def compile_script_to_scene(
     project_name: str,
     script_markdown: str | None = None,
@@ -1215,6 +1285,28 @@ TOOLS = [
             "required": ["project_name"],
         },
     },
+    {
+        "name": "inspect_raw_media",
+        "description": "Probe raw clips/voiceovers/images in raw/ or assets/b-roll/ with ffprobe before editing.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"subdir": {"type": "string", "default": "raw"}},
+        },
+    },
+    {
+        "name": "trim_silence_cut",
+        "description": "Remove dead air / pauses from a local raw clip using FFmpeg silenceremove and normalize audio to -14 LUFS.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "input_rel_path": {"type": "string", "description": "Repo-relative path to raw clip (e.g. raw/take1.mp4)"},
+                "project_name": {"type": "string", "description": "Output project folder under renders/"},
+                "silence_db": {"type": "string", "default": "-35dB"},
+                "min_silence_sec": {"type": "number", "default": 0.45},
+            },
+            "required": ["input_rel_path", "project_name"],
+        },
+    },
 ]
 
 PROMPTS = [
@@ -1290,6 +1382,15 @@ def _dispatch_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
             script_path=args.get("script_path"),
             style=str(args.get("style", "auto")),
             aspect_ratio=str(args.get("aspect_ratio", "auto")),
+        )
+    if name == "inspect_raw_media":
+        return inspect_raw_media(str(args.get("subdir", "raw")))
+    if name == "trim_silence_cut":
+        return trim_silence_cut(
+            input_rel_path=str(args["input_rel_path"]),
+            project_name=str(args["project_name"]),
+            silence_db=str(args.get("silence_db", "-35dB")),
+            min_silence_sec=float(args.get("min_silence_sec", 0.45)),
         )
     raise ValueError(f"Unknown tool: {name}")
 

@@ -153,13 +153,41 @@ def desktop_config_path(target: str) -> Path | None:
     return None
 
 
+def _wsl_windows_userprofile() -> Path | None:
+    """Resolve host %USERPROFILE% inside WSL2 without shell assumptions."""
+    try:
+        proc = subprocess.run(
+            ["cmd.exe", "/c", "echo", "%USERPROFILE%"],
+            capture_output=True, text=True, timeout=5, check=False,
+        )
+        win_path = (proc.stdout or "").strip().strip('"')
+        if win_path and ":" in win_path and "%" not in win_path:
+            drive = win_path[0].lower()
+            rest = win_path[2:].lstrip("\\/").replace("\\", "/")
+            p = Path(f"/mnt/{drive}/{rest}")
+            if p.exists():
+                return p
+    except Exception:
+        pass
+    return None
+
+
+def antigravity_config_path(target: str) -> Path | None:
+    if target == "wsl":
+        up = _wsl_windows_userprofile()
+        if up:
+            return up / ".gemini" / "config" / "mcp_config.json"
+    return Path.home() / ".gemini" / "config" / "mcp_config.json"
+
+
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Generate Claude Desktop & Claude Code MCP config")
+    parser = argparse.ArgumentParser(description="Generate Claude Desktop & Antigravity MCP config")
     parser.add_argument("--target", choices=["auto", "mac", "linux", "wsl", "windows"], default="auto")
     parser.add_argument("--wsl-distro", default=os.environ.get("WSL_DISTRO_NAME", "Ubuntu-26.04"))
     parser.add_argument("--include-blender", action="store_true", help="Include ahujasid/mcp-for-blender")
     parser.add_argument("--include-filesystem", action="store_true", help="Also include @modelcontextprotocol/server-filesystem (requires npx on host)")
     parser.add_argument("--write-desktop", action="store_true", help="Merge mcpServers into live claude_desktop_config.json (creates backup)")
+    parser.add_argument("--write-antigravity", action="store_true", help="Merge mcpServers into Antigravity ~/.gemini/config/mcp_config.json (creates backup)")
     args = parser.parse_args()
 
     target = detect_target() if args.target == "auto" else args.target
@@ -176,17 +204,17 @@ def main() -> None:
     generated_file.write_text(json.dumps({"mcpServers": cfg["mcpServers"]}, indent=2) + "\n", encoding="utf-8")
     print(f"Wrote generated Claude Desktop config: {generated_file}")
 
-    if args.write_desktop:
-        dest = desktop_config_path(target)
-        if not dest:
-            print("Could not locate claude_desktop_config.json automatically; copy dist/claude_desktop_config.generated.json manually.")
-            return
+    agy_generated = out_dir / "antigravity_mcp_config.generated.json"
+    agy_generated.write_text(json.dumps({"mcpServers": cfg["mcpServers"]}, indent=2) + "\n", encoding="utf-8")
+    print(f"Wrote generated Antigravity MCP config: {agy_generated}")
+
+    def _merge_mcp_file(dest: Path, label: str) -> None:
         dest.parent.mkdir(parents=True, exist_ok=True)
         existing: dict[str, Any] = {}
         if dest.exists():
             backup = dest.with_suffix(f".backup-{datetime.now().strftime('%Y%m%d%H%M%S')}.json")
             shutil.copy2(dest, backup)
-            print(f"Backed up existing config to: {backup}")
+            print(f"Backed up existing {label} config to: {backup}")
             try:
                 existing = json.loads(dest.read_text(encoding="utf-8"))
             except Exception:
@@ -195,7 +223,19 @@ def main() -> None:
         merged_servers.update(cfg["mcpServers"])
         existing["mcpServers"] = merged_servers
         dest.write_text(json.dumps(existing, indent=2) + "\n", encoding="utf-8")
-        print(f"Updated live Claude Desktop config: {dest}")
+        print(f"Updated live {label} config: {dest}")
+
+    if args.write_desktop:
+        dest = desktop_config_path(target)
+        if not dest:
+            print("Could not locate claude_desktop_config.json automatically; copy dist/claude_desktop_config.generated.json manually.")
+        else:
+            _merge_mcp_file(dest, "Claude Desktop")
+
+    if args.write_antigravity:
+        agy_dest = antigravity_config_path(target)
+        if agy_dest:
+            _merge_mcp_file(agy_dest, "Antigravity")
 
 
 if __name__ == "__main__":

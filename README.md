@@ -1,12 +1,13 @@
 # lets-try-vidoes Portable 3D, Explainer & Stickman AI Video Harness
 
-A first-principles, cross-platform AI harness for **Claude Code** and **Claude Desktop** (on **macOS**, **Linux**, and **WSL2 Ubuntu**) that turns a simple idea into a **rendered 3D / explainer / stickman MP4**, passes **multi-beat visual QA**, and outputs a **complete, copy-paste-ready YouTube upload package** (3 title variants, `<5000` char SEO description, `0:00` chapters, tags, and A/B thumbnail concepts).
+A first-principles, cross-platform AI harness for **Google Antigravity**, **Claude Code**, and **Claude Desktop** (on **macOS**, **Linux**, and **WSL2 Ubuntu**) that turns a simple idea, `script.md`, or `raw/` footage into a **rendered 3D / explainer / stickman MP4**, passes **multi-beat visual QA**, and outputs a **complete, copy-paste-ready YouTube upload package** (3 title variants, `<5000` char SEO description, `0:00` chapters, tags, and A/B thumbnail concepts).
 
-Built on four integrated skill layers plus a pure-Python MCP server:
+Built on five integrated skill layers plus a pure-Python MCP server:
 - **YouTube Growth & Scripting (`.claude/skills/youtube`)** 14 sub-skills for channel audits, retention scripting, hooks, Shorts, thumbnails, SEO, and upload metadata packages.
 - **3D Motion Studio (`.claude/skills/motion-3d-studio`)** code-driven 2D/3D video production across `HyperFrames`, `FFmpeg`, `Blender MCP`, `Three.js`, `Rapier`, `Theatre.js`, `Postprocessing`, `Tone.js`, `Remotion`, and `Manim`.
 - **Explainer Studio (`.claude/skills/explainer-studio`)** one-stage continuity for 2.5D isometric builds, progressive diagrams, whiteboard draw-on, factual repo launch videos, wrapped batch recaps, and dual-aspect overlap QA.
 - **Stickman Studio (`.claude/skills/stickman-studio`)** character-driven stickman & paper-grid explainers with word-onset visual pacing and `-14 LUFS` broadcast audio guidelines.
+- **Free Local Video Editor (`.agents/skills/free-ai-video-editor`)** local `raw/` footage inspection, FFmpeg silence trimming, B-roll overlay, multimodal PNG QA, and `v1 -> director notes -> v2` iterative re-editing.
 
 ---
 
@@ -33,7 +34,17 @@ Read the full Mermaid documentation in [`docs/`](./docs/README.md):
 
 ## Quick Start (macOS & WSL2 Ubuntu)
 
-### Option A: Claude Code CLI
+### Option A: Google Antigravity (App / IDE / CLI)
+
+1. Open this repository folder in **Antigravity** (automatically discovers [`GEMINI.md`](./GEMINI.md), [`AGENTS.md`](./AGENTS.md), [`.agents/skills.json`](./.agents/skills.json), [`.agents/skills/`](./.agents/skills/free-ai-video-editor/SKILL.md), and [`.agents/plugins/motion-video-studio/`](./.agents/plugins/motion-video-studio/plugin.json)).
+2. Register the MCP server globally in `~/.gemini/config/mcp_config.json` (on macOS, Linux, or WSL2 Ubuntu):
+   ```bash
+   bash scripts/bootstrap.sh --write-antigravity
+   python3 harness/validate_claude_setup.py
+   ```
+3. Drop optional raw clips in `raw/` (or attach `script.md`) and prompt Antigravity to run `harness_doctor`, `render_10s_test`, and `inspect_render_qa` (opening `qa_frames/contact_sheet.png` to inspect pixels before final `v2`).
+
+### Option B: Claude Code CLI
 
 1. **Install prerequisites** (`python3`, `ffmpeg`, `node >= 22.19`):
    - **macOS**: `brew install ffmpeg node python uv`
@@ -42,13 +53,13 @@ Read the full Mermaid documentation in [`docs/`](./docs/README.md):
    ```bash
    bash scripts/bootstrap.sh --link-global
    ```
-3. **Verify Claude setup & launch**:
+3. **Verify setup & launch**:
    ```bash
    python3 harness/validate_claude_setup.py
    claude --model opus
    ```
 
-### Option B: Claude Desktop Harness (Mac & WSL2 Ubuntu)
+### Option C: Claude Desktop Harness (Mac & WSL2 Ubuntu)
 
 1. **Run one bash command** on macOS, Linux, or directly inside WSL2 Ubuntu:
    ```bash

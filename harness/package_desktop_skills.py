@@ -12,30 +12,34 @@ import zipfile
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-SKILLS_DIR = REPO_ROOT / ".claude" / "skills"
+SKILL_ROOTS = [
+    REPO_ROOT / ".claude" / "skills",
+    REPO_ROOT / ".agents" / "skills",
+]
 OUT_DIR = REPO_ROOT / "dist" / "desktop-skills"
 
 
 def package_skills() -> list[Path]:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     created: list[Path] = []
-    if not SKILLS_DIR.exists():
-        return created
 
-    for skill_dir in sorted(SKILLS_DIR.iterdir()):
-        if not skill_dir.is_dir():
+    for root_dir in SKILL_ROOTS:
+        if not root_dir.exists():
             continue
-        skill_md = skill_dir / "SKILL.md"
-        if not skill_md.exists():
-            continue
+        for skill_dir in sorted(root_dir.iterdir()):
+            if not skill_dir.is_dir():
+                continue
+            skill_md = skill_dir / "SKILL.md"
+            if not skill_md.exists():
+                continue
 
-        zip_path = OUT_DIR / f"{skill_dir.name}.zip"
-        with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-            for file_path in sorted(skill_dir.rglob("*")):
-                if file_path.is_file() and "__pycache__" not in file_path.parts:
-                    arcname = Path(skill_dir.name) / file_path.relative_to(skill_dir)
-                    zf.write(file_path, arcname.as_posix())
-        created.append(zip_path)
+            zip_path = OUT_DIR / f"{skill_dir.name}.zip"
+            with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+                for file_path in sorted(skill_dir.rglob("*")):
+                    if file_path.is_file() and "__pycache__" not in file_path.parts:
+                        arcname = Path(skill_dir.name) / file_path.relative_to(skill_dir)
+                        zf.write(file_path, arcname.as_posix())
+            created.append(zip_path)
     return created
 
 

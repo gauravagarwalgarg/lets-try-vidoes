@@ -59,18 +59,19 @@ python3 harness/validate_claude_setup.py
    ```
 3. **Run the single bash bootstrapper right inside WSL2 Ubuntu**:
    ```bash
-   bash scripts/bootstrap.sh --link-global --write-desktop
+   bash scripts/bootstrap.sh --link-global --write-desktop --write-antigravity
    python3 harness/validate_claude_setup.py
    ```
-   - Automatically locates your Windows `%APPDATA%/Claude/claude_desktop_config.json` from inside WSL2, creates a timestamped backup, and configures Claude Desktop to launch `harness/mcp_motion_harness.py` via `wsl.exe`.
+   - Automatically locates your Windows `%APPDATA%/Claude/claude_desktop_config.json` and `%USERPROFILE%/.gemini/config/mcp_config.json` from inside WSL2, creates timestamped backups, and wires both Claude Desktop and Antigravity to launch `harness/mcp_motion_harness.py` via `wsl.exe`.
    - Built-in workspace file tools (`list_workspace_files`, `read_workspace_file`, `write_workspace_file`) run in pure Python inside WSL2, so no Windows-side Node or `npx` is needed.
 4. **Optional GPU Blender Bridge**: If using Blender 3D, install Blender on the host with `mcp-for-blender` on port `9876` and enable `networkingMode=mirrored` in `.wslconfig`.
 
 ---
 
-## Loading Skills in Claude Code vs. Claude Desktop
+## Loading Skills in Antigravity, Claude Code & Claude Desktop
 
 | Client | How Skills Load | How Tools Execute |
 |--------|----------------|-------------------|
+| **Google Antigravity** | Automatically discovers `GEMINI.md`, `AGENTS.md`, `.agents/skills.json` (mounting `.claude/skills`), `.agents/skills/`, and `.agents/plugins/motion-video-studio/` | Built-in terminal/file tools + `~/.gemini/config/mcp_config.json` (`motion-studio-harness`) |
 | **Claude Code CLI** | Automatically reads `CLAUDE.md` + `.claude/skills/*` in repo root | Built-in `Bash` + `.mcp.json` (`motion-studio-harness`) |
-| **Claude Desktop** | Upload all 5 zips from `dist/desktop-skills/*.zip` in **Settings → Capabilities → Skills** | Calls `motion-studio-harness` MCP tools (`harness_doctor`, `scaffold_experiment`, `render_10s_test`, `inspect_render_qa`, `generate_youtube_package`) |
+| **Claude Desktop** | Upload all 6 zips from `dist/desktop-skills/*.zip` in **Settings → Capabilities → Skills** | Calls `motion-studio-harness` MCP tools (`harness_doctor`, `compile_script_to_scene`, `render_10s_test`, `inspect_render_qa`, `generate_youtube_package`) |

@@ -77,6 +77,12 @@ def main() -> None:
             "method": "tools/call",
             "params": {"name": "generate_youtube_package", "arguments": {"project_name": "smoke-script"}},
         },
+        {
+            "jsonrpc": "2.0",
+            "id": 13,
+            "method": "tools/call",
+            "params": {"name": "inspect_raw_media", "arguments": {"subdir": "raw"}},
+        },
     ]
 
     payload = "\n".join(json.dumps(m) for m in messages) + "\n"
@@ -89,12 +95,12 @@ def main() -> None:
     )
 
     responses = [json.loads(line) for line in proc.stdout.strip().splitlines()]
-    assert len(responses) == 12, f"Expected 12 responses, got {len(responses)}"
+    assert len(responses) == 13, f"Expected 13 responses, got {len(responses)}"
 
     by_id = {r["id"]: r for r in responses}
     tools = [t["name"] for t in by_id[2]["result"]["tools"]]
     prompts = [p["name"] for p in by_id[3]["result"]["prompts"]]
-    assert "harness_doctor" in tools and "generate_youtube_package" in tools and "compile_script_to_scene" in tools
+    assert "harness_doctor" in tools and "generate_youtube_package" in tools and "compile_script_to_scene" in tools and "trim_silence_cut" in tools
     assert "make_3d_short" in prompts and "video_from_script" in prompts
 
     doc = json.loads(by_id[4]["result"]["content"][0]["text"])
@@ -117,6 +123,9 @@ def main() -> None:
     assert compiled["style_selected"] == "2char-comedy"
     assert compiled["speakers_detected"] == ["DEV", "AI"]
     assert (smoke_script_dir / "index.html").exists()
+
+    raw_res = json.loads(by_id[13]["result"]["content"][0]["text"])
+    assert raw_res["dir"] == "raw"
 
     print("SMOKE TEST PASSED")
     print("Tools:", tools)
