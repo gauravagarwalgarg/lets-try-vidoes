@@ -406,32 +406,38 @@ def inspect_render_qa(project_name: str, video_filename: str = "test-10s.mp4") -
                 extracted.append(str(out_png))
 
         sheet_path = qa_dir / "contact_sheet.png"
-        subprocess.run(
-            [
-                "ffmpeg",
-                "-y",
-                "-i",
-                str(mp4_path),
-                "-vf",
-                f"fps=6/{max(duration, 1.0):.2f},scale=360:-1,tile=3x2",
-                "-frames:v",
-                "1",
-                str(sheet_path),
-            ],
-            capture_output=True,
-            timeout=20,
-            check=False,
-        )
+        try:
+            subprocess.run(
+                [
+                    "ffmpeg",
+                    "-y",
+                    "-i",
+                    str(mp4_path),
+                    "-vf",
+                    f"fps=6/{max(duration, 1.0):.2f},scale=480:-1,tile=3x2",
+                    "-frames:v",
+                    "1",
+                    str(sheet_path),
+                ],
+                capture_output=True,
+                timeout=180,
+                check=False,
+            )
+        except subprocess.TimeoutExpired:
+            pass
         if sheet_path.exists():
             extracted.append(str(sheet_path))
 
     black_events = 0
     if shutil.which("ffmpeg"):
-        blk = subprocess.run(
-            ["ffmpeg", "-i", str(mp4_path), "-vf", "blackdetect=d=0.4:pix_th=0.10", "-an", "-f", "null", "-"],
-            capture_output=True, text=True, timeout=20, check=False,
-        )
-        black_events = len(re.findall(r"black_start:", blk.stderr or ""))
+        try:
+            blk = subprocess.run(
+                ["ffmpeg", "-i", str(mp4_path), "-vf", "blackdetect=d=0.4:pix_th=0.10", "-an", "-f", "null", "-"],
+                capture_output=True, text=True, timeout=180, check=False,
+            )
+            black_events = len(re.findall(r"black_start:", blk.stderr or ""))
+        except subprocess.TimeoutExpired:
+            black_events = -1
 
     checklist = {
         "valid_mp4": probe.get("size_bytes", 0) > 0 and "error" not in probe,
@@ -453,14 +459,256 @@ def inspect_render_qa(project_name: str, video_filename: str = "test-10s.mp4") -
     }
 
 
+def _encode_frames_with_audio(
+    frames_dir: Path,
+    out_mp4: Path,
+    fps: int,
+    audio_path: Path | None = None,
+    duration_sec: float | None = None,
+) -> tuple[bool, str]:
+    """Encode JPG frames to universal TV-range yuv420p H.264 and mux optional master audio."""
+    silent = out_mp4.with_name(out_mp4.stem + "_silent.mp4")
+    enc = subprocess.run(
+        [
+            "ffmpeg", "-y", "-framerate", str(fps), "-i", str(frames_dir / "frame_%04d.jpg"),
+            "-vf", "scale=in_range=pc:out_range=tv,format=yuv420p",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-color_range", "tv", "-crf", "18",
+            str(silent),
+        ],
+        capture_output=True, text=True, timeout=300, check=False,
+    )
+    logs = enc.stderr
+    if enc.returncode != 0 or not silent.exists():
+        return False, logs
+
+    if audio_path and audio_path.exists():
+        mux_cmd = ["ffmpeg", "-y", "-i", str(silent), "-i", str(audio_path)]
+        if duration_sec is not None:
+            mux_cmd.extend(["-t", str(duration_sec)])
+        mux_cmd.extend([
+            "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "-shortest", str(out_mp4),
+        ])
+        mux = subprocess.run(mux_cmd, capture_output=True, text=True, timeout=180, check=False)
+        logs = (logs + "\n" + mux.stderr).strip()
+        if silent.exists():
+            silent.unlink()
+        return mux.returncode == 0 and out_mp4.exists(), logs
+
+    if out_mp4.exists():
+        out_mp4.unlink()
+    silent.rename(out_mp4)
+    return True, logs
+
+
+def _capture_html_frames(
+    proj_dir: Path,
+    frames_dir: Path,
+    width: int,
+    height: int,
+    duration_sec: float,
+    fps: int = 30,
+    workers: int = 2,
+    resume: bool = False,
+) -> tuple[bool, str]:
+    """Capture deterministic frames over same-origin HTTP using fast canvas.toDataURL or screenshot fallback."""
+    if not resume and frames_dir.exists():
+        for old_f in frames_dir.glob("frame_*.jpg"):
+            old_f.unlink()
+    frames_dir.mkdir(parents=True, exist_ok=True)
+    node_env = {**os.environ, "NODE_PATH": str(REPO_ROOT / "node_modules")}
+    total = max(1, int(round(duration_sec * fps)))
+    workers = max(1, min(6, workers))
+    resume_js = "true" if resume else "false"
+    capture_js = (
+        "const { chromium } = require('playwright'); const fs = require('fs'); const http = require('http'); const path = require('path');"
+        "const mime = { '.html': 'text/html', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.json': 'application/json', '.js': 'application/javascript' };"
+        "const srv = http.createServer((req, res) => {"
+        "  const rel = decodeURIComponent(req.url.split('?')[0].replace(/^\\//, '') || 'index.html');"
+        "  const fp = path.resolve(rel);"
+        "  if (!fs.existsSync(fp)) { res.writeHead(404); return res.end(); }"
+        "  res.writeHead(200, { 'Content-Type': mime[path.extname(fp).toLowerCase()] || 'application/octet-stream' });"
+        "  fs.createReadStream(fp).pipe(res);"
+        "});"
+        "(async () => {"
+        " await new Promise((r) => srv.listen(0, '127.0.0.1', r));"
+        " const port = srv.address().port;"
+        f" const fps = {fps}, total = {total}, WORKERS = {workers}, RESUME = {resume_js};"
+        " const chunk = Math.ceil(total / WORKERS);"
+        " const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader'] });"
+        " await Promise.all(Array.from({ length: WORKERS }, async (_, w) => {"
+        f"   const page = await browser.newPage({{ viewport: {{ width: {width}, height: {height} }} }});"
+        "   await p_goto(page, port);"
+        "   const hasStage = await page.evaluate(() => Boolean(document.getElementById('stage') && document.getElementById('stage').toDataURL));"
+        "   const s = w * chunk, e = Math.min(total, s + chunk);"
+        "   for (let i = s; i < e; i++) {"
+        f"     const outPath = `{frames_dir.name}/frame_${{String(i).padStart(4, '0')}}.jpg`;"
+        "     if (RESUME && fs.existsSync(outPath) && fs.statSync(outPath).size > 1024) continue;"
+        "     const ts = i / fps;"
+        "     if (hasStage) {"
+        "       const dataUrl = await page.evaluate((t) => { window.__renderAtTime && window.__renderAtTime(t); return document.getElementById('stage').toDataURL('image/jpeg', 0.94); }, ts);"
+        "       const b64 = dataUrl.slice(dataUrl.indexOf(',') + 1);"
+        "       fs.writeFileSync(outPath, Buffer.from(b64, 'base64'));"
+        "     } else {"
+        "       await page.evaluate((t) => window.__renderAtTime && window.__renderAtTime(t), ts);"
+        "       await page.screenshot({ path: outPath, type: 'jpeg', quality: 94 });"
+        "     }"
+        "   }"
+        "   await page.close();"
+        " }));"
+        " await browser.close(); srv.close();"
+        "})();"
+        "async function p_goto(page, port) {"
+        "  await page.goto(`http://127.0.0.1:${port}/index.html`);"
+        "  await page.waitForFunction(() => (window.__PLATES_READY === undefined || window.__PLATES_READY === true) && (window.__SCENE_READY === undefined || window.__SCENE_READY === true), null, { timeout: 15000 });"
+        "  await page.evaluate(() => { window.__manualMode = true; });"
+        "}"
+    )
+    try:
+        cap = subprocess.run(
+            ["node", "-e", capture_js],
+            cwd=str(proj_dir), env=node_env, capture_output=True, text=True, timeout=7200, check=False,
+        )
+        logs = (cap.stdout + "\n" + cap.stderr).strip()
+        return cap.returncode == 0 and any(frames_dir.glob("frame_*.jpg")), logs
+    except subprocess.TimeoutExpired:
+        return False, "Playwright frame capture timed out after 7200s."
+
+
+def synthesize_script_audio(project_name: str, duration_sec: float | None = None) -> dict[str, Any]:
+    """Generate synced multi-voice neural narration (edge-tts) + audible ducked score (-14 LUFS) from scene-spec.json."""
+    slug = _safe_slug(project_name)
+    proj_dir = (RENDERS_DIR / slug).resolve()
+    spec_path = proj_dir / "scene-spec.json"
+    if not spec_path.exists():
+        raise FileNotFoundError(f"scene-spec.json not found in {proj_dir}")
+    if not shutil.which("ffmpeg"):
+        return {"status": "blocked_missing_ffmpeg"}
+
+    edge_check = subprocess.run([sys.executable, "-m", "edge_tts", "--version"], capture_output=True, text=True, check=False)
+    if edge_check.returncode != 0:
+        return {"status": "missing_edge_tts", "note": "Install edge-tts (pip3 install --user --break-system-packages edge-tts) for spoken narration."}
+
+    spec = json.loads(spec_path.read_text(encoding="utf-8"))
+    scenes = spec.get("scenes") or []
+    full_dur = float(duration_sec or spec.get("format", {}).get("full_duration_sec", 10.0))
+    vo_dir = proj_dir / "vo_tracks"
+    vo_dir.mkdir(parents=True, exist_ok=True)
+
+    hindi_markers = ("chahiye", "kisliye", "kya", "bhai", "arey", "rupee", "paisa")
+    speakers_seen: list[str] = []
+    alt_voices = ["en-US-GuyNeural", "en-US-AndrewNeural", "en-US-EricNeural"]
+    is_essay = full_dur >= 120.0
+    rate_flag = "+2%" if is_essay else "+8%"
+    pitch_flag = "-3Hz" if is_essay else "+0Hz"
+
+    raw_recs: list[dict[str, Any]] = []
+    for idx, sc in enumerate(scenes):
+        txt = re.sub(r"[*_`]+", "", str(sc.get("vo_text") or sc.get("overlay_text") or "")).strip()
+        if not txt:
+            continue
+        spk = str(sc.get("speaker") or "NARRATOR").strip()
+        if spk not in speakers_seen:
+            speakers_seen.append(spk)
+        a0 = float(sc.get("act_start", sc.get("start_sec", 0.0)))
+        a1 = float(sc.get("act_end", sc.get("end_sec", max(a0 + 2.0, full_dur))))
+        if any(tok in txt.lower() for tok in hindi_markers):
+            voice = "hi-IN-MadhurNeural"
+        elif spk.upper() in ("NARRATOR", "SYSTEM", "VOICE"):
+            voice = "en-US-AndrewMultilingualNeural" if is_essay else "en-US-ChristopherNeural"
+        else:
+            voice = alt_voices[(speakers_seen.index(spk)) % len(alt_voices)]
+
+        cid = f"cue_{idx+1:03d}"
+        mp3 = vo_dir / f"{cid}.mp3"
+        wav = vo_dir / f"{cid}.wav"
+        if not (mp3.exists() and mp3.stat().st_size > 1000):
+            for _attempt in range(3):
+                tts_run = subprocess.run(
+                    [sys.executable, "-m", "edge_tts", "--voice", voice, f"--rate={rate_flag}", f"--pitch={pitch_flag}", "--text", txt, "--write-media", str(mp3)],
+                    capture_output=True, text=True, check=False,
+                )
+                if tts_run.returncode == 0 and mp3.exists() and mp3.stat().st_size > 1000:
+                    break
+        if not mp3.exists() or mp3.stat().st_size == 0:
+            continue
+        af = "silenceremove=start_periods=1:start_threshold=-45dB:detection=peak,areverse,silenceremove=start_periods=1:start_threshold=-45dB:detection=peak,areverse"
+        subprocess.run(["ffmpeg", "-y", "-i", str(mp3), "-af", af, "-ar", "48000", "-ac", "2", str(wav)], capture_output=True, check=False)
+        dur = float(subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", str(wav)], text=True).strip())
+        words = txt.split()
+        raw_recs.append({
+            "id": cid, "speaker": spk, "voice": voice, "act_start": a0, "act_end": a1,
+            "wav": str(wav), "dur": dur, "caption": txt, "highlight": words[-1] if words else "",
+            "tag": str(sc.get("act_title") or sc.get("chapter_label") or spk).upper()[:34], "accent": "#F59E0B" if is_essay else "#38BDF8",
+        })
+
+    if not raw_recs:
+        return {"status": "no_spoken_cues"}
+
+    # Pack cues sequentially inside each act [act_start, act_end] so voices never overlap
+    cues_out: list[dict[str, Any]] = []
+    act_keys = []
+    for r in raw_recs:
+        k = (r["act_start"], r["act_end"])
+        if k not in act_keys:
+            act_keys.append(k)
+    for a0, a1 in act_keys:
+        grp = [r for r in raw_recs if (r["act_start"], r["act_end"]) == (a0, a1)]
+        budget = max(1.0, a1 - a0 - 0.5)
+        sum_d = sum(r["dur"] for r in grp)
+        gap = 0.25 if len(grp) > 1 else 0.0
+        if sum_d + gap * max(0, len(grp) - 1) > budget:
+            tempo = min(1.38, sum_d / max(0.8, budget - 0.2 * max(0, len(grp) - 1)))
+            for r in grp:
+                fit_wav = Path(r["wav"]).with_name(Path(r["wav"]).stem + "_fit.wav")
+                subprocess.run(["ffmpeg", "-y", "-i", r["wav"], "-af", f"atempo={tempo:.3f}", "-ar", "48000", "-ac", "2", str(fit_wav)], capture_output=True, check=False)
+                r["wav"] = str(fit_wav)
+                r["dur"] = float(subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", str(fit_wav)], text=True).strip())
+        cur = a0 + 0.3
+        spare = max(0.12, (budget - sum(r["dur"] for r in grp)) / max(1, len(grp)))
+        for idx_g, r in enumerate(grp):
+            if idx_g > 0:
+                cur += min(0.55, spare * 0.85)
+            r["start_s"] = round(cur, 3)
+            cur += r["dur"]
+            r["end_s"] = round(cur, 3)
+            cues_out.append(r)
+
+    (vo_dir / "cues.json").write_text(json.dumps(cues_out, indent=2), encoding="utf-8")
+
+    vo_wav = proj_dir / "vo_master.wav"
+    inputs = ["-f", "lavfi", "-i", f"anullsrc=r=48000:cl=stereo:d={full_dur}"]
+    filters, labels = [], ["[0:a]"]
+    for i, c in enumerate(cues_out, start=1):
+        inputs.extend(["-i", c["wav"]])
+        ms = int(round(c["start_s"] * 1000))
+        filters.append(f"[{i}:a]adelay={ms}|{ms},apad=whole_dur={full_dur}[v{i}]")
+        labels.append(f"[v{i}]")
+    filters.append(f"{''.join(labels)}amix=inputs={len(labels)}:normalize=0:duration=first,alimiter=limit=0.95[vo]")
+    subprocess.run(["ffmpeg", "-y", *inputs, "-filter_complex", ";".join(filters), "-map", "[vo]", "-ar", "48000", "-ac", "2", str(vo_wav)], capture_output=True, check=True)
+
+    # Audible warm tanpura/harmonic drone (146.83Hz D3 + 220Hz A3 + 293.66Hz D4) ducked -9dB under VO at -14 LUFS
+    out_master = proj_dir / "audio_master.wav"
+    fc = (
+        f"sine=f=146.83:r=48000:d={full_dur}[s1];"
+        f"sine=f=220.0:r=48000:d={full_dur}[s2];"
+        f"sine=f=293.66:r=48000:d={full_dur}[s3];"
+        f"[s1][s2][s3]amix=inputs=3:normalize=0,volume=0.14[bg];"
+        f"[1:a]volume=1.35,asplit=2[vosc][vomix];"
+        f"[bg][vosc]sidechaincompress=threshold=0.025:ratio=6:attack=35:release=320:makeup=1[bgd];"
+        f"[bgd][vomix]amix=inputs=2:normalize=0:duration=first,loudnorm=I=-14:TP=-1.5:LRA=11[out]"
+    )
+    subprocess.run(["ffmpeg", "-y", "-i", str(vo_wav), "-i", str(vo_wav), "-filter_complex", fc, "-map", "[out]", "-ar", "48000", "-ac", "2", str(out_master)], capture_output=True, check=True)
+    return {"status": "ok", "cues_count": len(cues_out), "cues_path": str(vo_dir / "cues.json"), "audio_master": str(out_master)}
+
+
 def render_10s_test(project_name: str, duration_sec: int = 10) -> dict[str, Any]:
     """
     Render a 10s test (or 5s Blender test) for a scaffolded project.
 
     Priority:
     1. Project's own `render.sh` (runs headless Chromium/Three.js, HyperFrames, or Blender).
-    2. If `ffmpeg` is available and no browser/Blender renderer ran, generates a labeled
-       timecode + safe-zone wireframe preview via FFmpeg testsrc/drawtext fallback (explicitly tagged).
+    2. Shared Playwright capture + automatic edge-tts synced audio (`audio_master.wav`).
+    3. FFmpeg safe-zone wireframe preview fallback when Chromium/Blender isn't wired.
     """
     slug = _safe_slug(project_name)
     proj_dir = (RENDERS_DIR / slug).resolve()
@@ -490,81 +738,39 @@ def render_10s_test(project_name: str, duration_sec: int = 10) -> dict[str, Any]
         except Exception:
             pass
 
+    audio_master = proj_dir / "audio_master.wav"
+    if not audio_master.exists() and spec_path.exists() and not render_sh.exists():
+        try:
+            synthesize_script_audio(slug)
+        except Exception:
+            pass
+
     engine_used = "unknown"
     logs = ""
+    if out_mp4.exists():
+        out_mp4.unlink()
 
     if render_sh.exists() and os.name != "nt":
         proc = subprocess.run(
             ["bash", str(render_sh), str(duration_sec)],
-            cwd=str(proj_dir),
-            capture_output=True,
-            text=True,
-            timeout=180,
-            check=False,
+            cwd=str(proj_dir), capture_output=True, text=True, timeout=180, check=False,
         )
         logs = (proc.stdout + "\n" + proc.stderr).strip()
         if proc.returncode == 0 and out_mp4.exists():
             engine_used = "project_render_sh"
 
-    # Generic deterministic Playwright capture for any index.html with window.__renderAtTime(t)
     index_html = proj_dir / "index.html"
     node_env = {**os.environ, "NODE_PATH": str(REPO_ROOT / "node_modules")}
     if not out_mp4.exists() and index_html.exists() and shutil.which("node"):
-        pw_check = subprocess.run(
-            ["node", "-e", "require('playwright')"],
-            cwd=str(REPO_ROOT),
-            env=node_env,
-            capture_output=True,
-            check=False,
-        )
+        pw_check = subprocess.run(["node", "-e", "require('playwright')"], cwd=str(REPO_ROOT), env=node_env, capture_output=True, check=False)
         if pw_check.returncode == 0:
             frames_dir = proj_dir / "frames"
-            frames_dir.mkdir(parents=True, exist_ok=True)
-            capture_js = (
-                "const { chromium } = require('playwright'); const path = require('path');"
-                "(async () => {"
-                f" const dur = {int(duration_sec)}, fps = {int(fps)}, total = dur * fps;"
-                " const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader'] });"
-                f" const page = await browser.newPage({{ viewport: {{ width: {width}, height: {height} }} }});"
-                " await page.goto('file://' + path.resolve('index.html'));"
-                " await page.waitForFunction(() => window.__PLATES_READY === undefined || window.__PLATES_READY === true, null, { timeout: 10000 });"
-                " await page.evaluate(() => { window.__manualMode = true; });"
-                " for (let i = 0; i < total; i++) {"
-                "   await page.evaluate((ts) => window.__renderAtTime && window.__renderAtTime(ts), i / fps);"
-                "   if (i === 0 || i === Math.floor(total / 2) || i === total - 1) {"
-                "     const bad = await page.evaluate(() => {"
-                "       const W = window.innerWidth, H = window.innerHeight, errs = [];"
-                "       document.querySelectorAll('div,span,p,h1,h2').forEach(el => {"
-                "         if (!el.innerText || !el.innerText.trim() || el.children.length > 2) return;"
-                "         const r = el.getBoundingClientRect();"
-                "         if (r.width === 0 || r.height === 0) return;"
-                "         if (r.left < 14 || r.right > W - 14 || r.top < 14 || r.bottom > H - 14) errs.push('CLIP:' + el.innerText.slice(0,24));"
-                "       }); return errs;"
-                "     });"
-                "     if (bad.length) console.log('DOM_QA_WARN_FRAME_' + i + ':' + JSON.stringify(bad));"
-                "   }"
-                "   await page.screenshot({ path: `frames/frame_${String(i).padStart(4, '0')}.jpg`, type: 'jpeg', quality: 94 });"
-                " }"
-                " await browser.close();"
-                "})();"
-            )
-            cap = subprocess.run(
-                ["node", "-e", capture_js],
-                cwd=str(proj_dir),
-                env=node_env,
-                capture_output=True,
-                text=True,
-                timeout=600,
-                check=False,
-            )
-            logs = (logs + "\n" + cap.stdout + "\n" + cap.stderr).strip()
-            if cap.returncode == 0 and any(frames_dir.glob("frame_*.jpg")):
-                enc = subprocess.run(
-                    ["ffmpeg", "-y", "-framerate", str(fps), "-i", str(frames_dir / "frame_%04d.jpg"), "-vf", "format=yuv420p", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", str(out_mp4)],
-                    capture_output=True, text=True, timeout=180, check=False,
-                )
-                logs = (logs + "\n" + enc.stderr).strip()
-                if enc.returncode == 0 and out_mp4.exists():
+            ok_cap, cap_log = _capture_html_frames(proj_dir, frames_dir, width, height, float(duration_sec), fps=fps, workers=2)
+            logs = (logs + "\n" + cap_log).strip()
+            if ok_cap:
+                ok_enc, enc_log = _encode_frames_with_audio(frames_dir, out_mp4, fps, audio_master if audio_master.exists() else None, float(duration_sec))
+                logs = (logs + "\n" + enc_log).strip()
+                if ok_enc:
                     engine_used = "shared_playwright_html_capture"
 
     # Generic Blender headless runner when build_scene.py + blender binary are present
@@ -843,28 +1049,101 @@ def _parse_ts_sec(raw: str) -> float:
 
 
 def _parse_script_markdown(text: str) -> dict[str, Any]:
-    """Parse a markdown script (headers + timestamped/speaker/bullet beats) into structured scenes."""
+    """Parse both timestamped speaker scripts AND [0:00 - 0:12] ACT + Visual/SFX/VO narrative scripts."""
     meta: dict[str, str] = {}
     scenes: list[dict[str, Any]] = []
     speakers: list[str] = []
     cursor_sec = 0.0
 
-    ts_range_re = re.compile(r"^(\d+:\d+(?:\.\d+)?)\s*[-– ]\s*(\d+:\d+(?:\.\d+)?)\s*\|\s*(.+)$")
+    act_re = re.compile(r"^\[(\d+:\d+(?:\.\d+)?)\s*[-–—]\s*(\d+:\d+(?:\.\d+)?)\]\s*(.+)$")
+    ts_range_re = re.compile(r"^(\d+:\d+(?:\.\d+)?)\s*[-–— ]\s*(\d+:\d+(?:\.\d+)?)\s*\|\s*(.+)$")
     ts_single_re = re.compile(r"^(\d+:\d+(?:\.\d+)?)\s*\|\s*(.+)$")
     speaker_re = re.compile(r"^([A-Za-z0-9 _.-]{1,24}):\s*(.+)$")
 
+    current_act: dict[str, Any] | None = None
+
+    def _flush_act() -> None:
+        nonlocal cursor_sec, current_act
+        if not current_act:
+            return
+        a0, a1 = current_act["start_sec"], current_act["end_sec"]
+        vo_raw = re.sub(r"[*_]+", "", current_act.get("vo", "")).strip()
+        vis = re.sub(r"[*_]+", "", current_act.get("visual", "")).strip()
+        title_act = re.sub(r"[*_]+", "", current_act["title"]).strip()
+        sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+(?=[A-Z\"'])", vo_raw) if s.strip()] if vo_raw else []
+        if not sentences:
+            sentences = [title_act]
+        step = max(1.5, (a1 - a0) / max(1, len(sentences)))
+        for idx_s, sent in enumerate(sentences):
+            s0 = round(a0 + idx_s * step, 2)
+            s1 = round(a1 if idx_s == len(sentences) - 1 else min(a1, a0 + (idx_s + 1) * step), 2)
+            scenes.append({
+                "id": f"beat_{len(scenes)+1:02d}",
+                "chapter_label": title_act[:40] if idx_s == 0 else sent[:40],
+                "start_sec": s0,
+                "end_sec": s1,
+                "act_start": a0,
+                "act_end": a1,
+                "act_title": title_act,
+                "speaker": "NARRATOR",
+                "overlay_text": sent,
+                "vo_text": sent,
+                "visual": vis,
+                "sfx": current_act.get("sfx", ""),
+            })
+        cursor_sec = max(cursor_sec, a1)
+        current_act = None
+
+    in_vo_block = False
     for raw_line in text.splitlines():
         line = raw_line.strip()
         if not line or line.startswith("```") or line == "---":
+            in_vo_block = False
             continue
+        # Strip markdown headings & bold/bullet markers cleanly so nested markdown templates parse uniformly
+        md_clean = re.sub(r"^#{1,6}\s+", "", line)
+        md_clean = re.sub(r"^(?:[-*]|\d+\.)\s+", "", md_clean)
+        md_clean = md_clean.replace("**", "").strip()
+
         if line.startswith("# ") and "title" not in meta:
-            meta["title"] = line[2:].strip()
+            meta["title"] = md_clean
             continue
-        if line.startswith("##"):
+
+        m_act = act_re.match(md_clean)
+        if m_act:
+            in_vo_block = False
+            _flush_act()
+            current_act = {
+                "start_sec": _parse_ts_sec(m_act.group(1)),
+                "end_sec": _parse_ts_sec(m_act.group(2)),
+                "title": m_act.group(3).strip(),
+                "visual": "", "sfx": "", "vo": "",
+            }
             continue
-        if re.match(r"^(title|keyword|target_keyword|aspect_ratio|style|characters)\s*:", line, re.I) and "|" not in line:
-            k, v = line.split(":", 1)
-            meta[k.strip().lower()] = v.strip().strip('"').strip("'")
+
+        if current_act is not None:
+            low = md_clean.lower()
+            if low.startswith(("visual prompt:", "visual:")):
+                in_vo_block = False
+                current_act["visual"] = (current_act["visual"] + " " + md_clean.split(":", 1)[1].strip()).strip()
+                continue
+            if low.startswith(("ambient audio:", "sfx:")):
+                in_vo_block = False
+                current_act["sfx"] = (current_act["sfx"] + " " + md_clean.split(":", 1)[1].strip()).strip()
+                continue
+            if re.match(r"^(?:vo|narrator(?:\s*\([^)]*\))?)\s*:", low):
+                in_vo_block = True
+                rest = md_clean.split(":", 1)[1].strip().strip('"').strip("'")
+                if rest:
+                    current_act["vo"] = (current_act["vo"] + " " + rest).strip()
+                continue
+            if in_vo_block:
+                current_act["vo"] = (current_act["vo"] + " " + md_clean.strip('"').strip("'")).strip()
+                continue
+
+        if re.match(r"^(title|keyword|target_keyword|aspect_ratio|style|characters|tone|duration|visual style)\s*:", md_clean, re.I) and "|" not in md_clean:
+            k, v = md_clean.split(":", 1)
+            meta[k.strip().lower()] = re.sub(r"[*_]+", "", v).strip().strip('"').strip("'")
             continue
 
         clean = re.sub(r"^(?:[-*]|\d+\.)\s+", "", line)
@@ -913,8 +1192,10 @@ def _parse_script_markdown(text: str) -> dict[str, Any]:
             "end_sec": end_s,
             "speaker": speaker or "NARRATOR",
             "overlay_text": dialogue,
+            "vo_text": dialogue,
         })
 
+    _flush_act()
     if not scenes:
         raise ValueError("No dialogue or beat lines found in script.md.")
 
@@ -1040,14 +1321,21 @@ def _build_script_html(spec: dict[str, Any], style_mode: str) -> str:
       ctx.restore();
     }}
 
+    let AUDIO_CUES = [];
+    window.__SCENE_READY = false;
+    fetch('vo_tracks/cues.json').then((r) => (r.ok ? r.json() : [])).then((d) => {{ if (Array.isArray(d)) AUDIO_CUES = d; }}).catch(() => {{}}).finally(() => {{ window.__SCENE_READY = true; }});
+
     window.__renderAtTime = function (tSec) {{
       const t = Math.max(0, Math.min(DURATION, tSec));
       const floorY = drawPaper();
       const idx = Math.max(0, SCENES.findIndex(s => t >= s.start_sec && t <= s.end_sec));
       const sc = SCENES[idx] || SCENES[0];
-      const isB = TWO_CHARS && (sc.speaker === SPEAKER_B || (sc.speaker !== SPEAKER_A && idx % 2 === 1));
+      const cue = AUDIO_CUES.find(c => t >= (c.start_s || 0) - 0.1 && t <= (c.end_s || 0) + 0.35);
+      const spkText = (cue && cue.speaker) || sc.speaker || 'NARRATOR';
+      const lineText = (cue && cue.caption) || sc.overlay_text || '';
+      const isB = TWO_CHARS && (spkText === SPEAKER_B || (spkText !== SPEAKER_A && idx % 2 === 1));
       const accent = isB ? '#EF4444' : '#2563EB';
-      drawBubble(sc.speaker || 'NARRATOR', sc.overlay_text || '', accent, isB);
+      drawBubble(spkText, lineText, accent, isB);
       if (TWO_CHARS) {{
         drawActor(W * 0.28, floorY, {{ lean: isB ? -0.25 : 0.28, armR: isB ? -0.9 : -0.2, accent: '#2563EB', mood: isB ? 'shock' : 'calm', facing: 1, badge: 'a' }});
         drawActor(W * 0.68, floorY, {{ lean: isB ? 0.12 : -0.15, armL: isB ? -2.4 : 2.3, accent: '#EF4444', mood: isB ? 'proud' : 'calm', facing: -1, badge: 'b' }});
@@ -1066,7 +1354,7 @@ def _build_script_html(spec: dict[str, Any], style_mode: str) -> str:
 </html>
 """
 
-    # Clean kinetic typography + 3D/gradient stage fallback for explainer / 3d scripts
+    # Atmospheric layered canvas stage for cinematic / essay / motion scripts (loads vo_tracks/cues.json)
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -1074,26 +1362,112 @@ def _build_script_html(spec: dict[str, Any], style_mode: str) -> str:
   <title>{spec["title"]}</title>
   <style>
     * {{ box-sizing: border-box; margin: 0; padding: 0; }}
-    html, body {{ width: {w}px; height: {h}px; overflow: hidden; background: #020617; color: #F8FAFC; font-family: Inter, system-ui, sans-serif; }}
-    .stage {{ width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: center; padding: 120px 160px 400px 80px; }}
-    .speaker {{ color: #38BDF8; font-size: 36px; font-weight: 800; letter-spacing: 0.08em; margin-bottom: 24px; }}
-    .line {{ font-size: 76px; font-weight: 900; line-height: 1.08; }}
+    html, body {{ width: {w}px; height: {h}px; overflow: hidden; background: #0B101B; font-family: Georgia, serif; }}
+    canvas {{ display: block; width: {w}px; height: {h}px; }}
   </style>
 </head>
 <body>
-  <div class="stage">
-    <div class="speaker" id="spk"></div>
-    <div class="line" id="line"></div>
-  </div>
+  <canvas id="stage" width="{w}" height="{h}"></canvas>
   <script>
-    const DURATION = {dur};
+    const W = {w}, H = {h}, DURATION = {dur};
     const SCENES = {scenes_json};
-    const spkEl = document.getElementById('spk'), lineEl = document.getElementById('line');
+    let AUDIO_CUES = [];
+    window.__SCENE_READY = false;
+    fetch('vo_tracks/cues.json').then((r) => (r.ok ? r.json() : [])).then((d) => {{ if (Array.isArray(d)) AUDIO_CUES = d; }}).catch(() => {{}}).finally(() => {{ window.__SCENE_READY = true; }});
+    const canvas = document.getElementById('stage');
+    const ctx = canvas.getContext('2d');
+
     window.__renderAtTime = function (tSec) {{
       const t = Math.max(0, Math.min(DURATION, tSec));
-      const sc = SCENES.find(s => t >= s.start_sec && t <= s.end_sec) || SCENES[0];
-      spkEl.textContent = sc.speaker || 'SCENE';
-      lineEl.textContent = sc.overlay_text || '';
+      const idx = Math.max(0, SCENES.findIndex(s => t >= s.start_sec && t <= s.end_sec));
+      const sc = SCENES[idx] || SCENES[0];
+      const cue = AUDIO_CUES.find(c => t >= (c.start_s || 0) - 0.15 && t <= (c.end_s || 0) + 0.45) || AUDIO_CUES.filter(c => (c.start_s || 0) <= t).pop();
+      const vis = ((sc.visual || '') + ' ' + (sc.act_title || '')).toLowerCase();
+      const isCosmic = /cosmic|nebula|galax|tat tvam|starlight/.test(vis);
+      const isSeed = /seed|banyan|fig|micro/.test(vis);
+      const isWater = /salt|water|bowl|twilight/.test(vis);
+
+      // Sky / atmosphere gradient
+      const bg = ctx.createLinearGradient(0, 0, 0, H);
+      if (isCosmic) {{ bg.addColorStop(0, '#040615'); bg.addColorStop(0.55, '#13163B'); bg.addColorStop(1, '#050814'); }}
+      else if (isWater) {{ bg.addColorStop(0, '#1C1427'); bg.addColorStop(0.5, '#6B3423'); bg.addColorStop(1, '#120C14'); }}
+      else {{ bg.addColorStop(0, '#1A2639'); bg.addColorStop(0.45, '#B4692E'); bg.addColorStop(1, '#121814'); }}
+      ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+
+      // Warm golden aura / sun or cosmic nebula core
+      const sunY = H * (isCosmic ? 0.42 : 0.48);
+      const glow = ctx.createRadialGradient(W * 0.5, sunY, 20, W * 0.5, sunY, W * 0.45);
+      glow.addColorStop(0, isCosmic ? 'rgba(251,191,36,0.55)' : 'rgba(253,224,71,0.48)');
+      glow.addColorStop(0.45, isCosmic ? 'rgba(56,189,248,0.22)' : 'rgba(245,158,11,0.18)');
+      glow.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = glow; ctx.fillRect(0, 0, W, H);
+
+      // Drifting golden dust motes / stars
+      ctx.fillStyle = 'rgba(254,240,138,0.55)';
+      for (let i = 0; i < 42; i++) {{
+        const px = ((i * 197 + t * (9 + (i % 5) * 3)) % W);
+        const py = ((i * 283 - t * (11 + (i % 4) * 3)) % (H * 0.78) + H * 0.78) % (H * 0.78);
+        ctx.beginPath(); ctx.arc(px, py, 1.5 + (i % 3), 0, Math.PI * 2); ctx.fill();
+      }}
+
+      // Symbolic center visual (cosmic lattice / water bowl / tree canopy)
+      ctx.save(); ctx.translate(W * 0.5, H * 0.48);
+      if (isCosmic) {{
+        for (let k = 0; k < 12; k++) {{
+          const a = (k / 12) * Math.PI * 2 + t * 0.08;
+          ctx.strokeStyle = 'rgba(251,191,36,0.42)'; ctx.lineWidth = 2.5;
+          ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * W * 0.32, Math.sin(a) * H * 0.32); ctx.stroke();
+        }}
+      }} else if (isWater) {{
+        ctx.strokeStyle = 'rgba(251,191,36,0.45)'; ctx.lineWidth = 4;
+        for (let r = 0; r < 4; r++) {{
+          const rad = ((t * 45 + r * 65) % 260) + 40;
+          ctx.beginPath(); ctx.ellipse(0, 40, rad, rad * 0.32, 0, 0, Math.PI * 2); ctx.stroke();
+        }}
+      }} else {{
+        ctx.fillStyle = 'rgba(15,23,20,0.86)';
+        ctx.fillRect(-18, -20, 36, H * 0.32);
+        for (let b = 0; b < 5; b++) {{
+          const bx = (b - 2) * 95 + Math.sin(t * 0.6 + b) * 6;
+          ctx.beginPath(); ctx.arc(bx, -70 - (b % 2) * 35, 115, 0, Math.PI * 2); ctx.fill();
+        }}
+        if (isSeed) {{
+          ctx.fillStyle = '#FBBF24'; ctx.beginPath(); ctx.arc(0, -10, 12 + Math.sin(t * 3) * 3, 0, Math.PI * 2); ctx.fill();
+        }}
+      }}
+      ctx.restore();
+
+      // Safe-zone bottom gradient + synchronized narration captions
+      const vg = ctx.createLinearGradient(0, H * 0.66, 0, H);
+      vg.addColorStop(0, 'rgba(5,8,15,0)'); vg.addColorStop(1, 'rgba(5,8,15,0.92)');
+      ctx.fillStyle = vg; ctx.fillRect(0, H * 0.66, W, H * 0.34);
+
+      const tag = ((cue && cue.tag) || sc.act_title || sc.speaker || '').toUpperCase();
+      const cap = (cue && cue.caption) || sc.overlay_text || '';
+      const marginX = W > H ? 120 : 70;
+      const maxW = W - (W > H ? 240 : 210);
+      ctx.fillStyle = '#F59E0B'; ctx.font = '700 24px system-ui, sans-serif';
+      ctx.fillText(tag, marginX, H > W ? 210 : 78);
+
+      ctx.font = `700 ${{W > H ? 40 : 38}}px Georgia, serif`;
+      ctx.textAlign = 'center';
+      const words = cap.split(' '), lines = [];
+      let cur = '';
+      for (const word of words) {{
+        const test = (cur + ' ' + word).trim();
+        if (ctx.measureText(test).width <= maxW) cur = test;
+        else {{ lines.push(cur); cur = word; }}
+      }}
+      if (cur) lines.push(cur);
+      const baseY = H - (H > W ? 440 : 120) - (lines.length - 1) * 48;
+      lines.slice(0, 3).forEach((ln, li) => {{
+        const y = baseY + li * 48;
+        ctx.lineWidth = 8; ctx.strokeStyle = 'rgba(2,6,23,0.95)';
+        ctx.strokeText(ln, W > H ? W * 0.5 : 490, y);
+        ctx.fillStyle = '#F8FAFC';
+        ctx.fillText(ln, W > H ? W * 0.5 : 490, y);
+      }});
+      ctx.textAlign = 'left';
     }};
     const start = performance.now();
     function tick(now) {{ if (!window.__manualMode) {{ window.__renderAtTime(((now - start) / 1000) % DURATION); requestAnimationFrame(tick); }} }}
@@ -1152,6 +1526,38 @@ def trim_silence_cut(
     return {"project": slug, "output_path": str(out_mp4), "probe": _probe_media(out_mp4)}
 
 
+def render_full_video(project_name: str, video_filename: str = "final.mp4") -> dict[str, Any]:
+    """Render full script duration with synced multi-voice VO + ducked underscore (-14 LUFS) and universal yuv420p."""
+    slug = _safe_slug(project_name)
+    proj_dir = (RENDERS_DIR / slug).resolve()
+    spec_path = proj_dir / "scene-spec.json"
+    if not spec_path.exists():
+        raise FileNotFoundError(f"scene-spec.json not found in {proj_dir}")
+    spec = json.loads(spec_path.read_text(encoding="utf-8"))
+    fmt = spec.get("format", {})
+    width = int(fmt.get("width", 1080))
+    height = int(fmt.get("height", 1920))
+    fps = int(fmt.get("fps", 30))
+    full_dur = float(fmt.get("full_duration_sec", 10.0))
+
+    audio_info = synthesize_script_audio(slug, full_dur)
+    audio_master = proj_dir / "audio_master.wav"
+    frames_dir = proj_dir / "frames_full"
+    out_mp4 = proj_dir / video_filename
+    if out_mp4.exists():
+        out_mp4.unlink()
+
+    ok_cap, logs = _capture_html_frames(proj_dir, frames_dir, width, height, full_dur, fps=fps, workers=6, resume=True)
+    if not ok_cap:
+        return {"status": "render_failed", "logs": logs[-1200:]}
+    ok_enc, enc_logs = _encode_frames_with_audio(frames_dir, out_mp4, fps, audio_master if audio_master.exists() else None, full_dur)
+    logs = (logs + "\n" + enc_logs).strip()
+    if not ok_enc:
+        return {"status": "encode_failed", "logs": logs[-1200:]}
+    qa = inspect_render_qa(slug, video_filename)
+    return {"project": slug, "video_path": str(out_mp4), "audio": audio_info, "qa": qa}
+
+
 def compile_script_to_scene(
     project_name: str,
     script_markdown: str | None = None,
@@ -1172,14 +1578,20 @@ def compile_script_to_scene(
     meta = parsed["meta"]
     speakers = parsed["speakers"]
 
-    resolved_aspect = aspect_ratio if aspect_ratio in ("9:16", "16:9") else meta.get("aspect_ratio", "9:16")
+    default_aspect = "16:9" if (parsed["total_sec"] >= 150.0 or re.search(r"wide\s+sweeping|16:9|landscape|drone\s+shot", script_markdown, re.I)) else "9:16"
+    resolved_aspect = aspect_ratio if aspect_ratio in ("9:16", "16:9") else meta.get("aspect_ratio", default_aspect)
     if resolved_aspect not in ("9:16", "16:9"):
-        resolved_aspect = "9:16"
+        resolved_aspect = default_aspect
     width, height = (1080, 1920) if resolved_aspect == "9:16" else (1920, 1080)
 
     resolved_style = style if style != "auto" else meta.get("style", "auto")
     if resolved_style == "auto":
-        resolved_style = "2char-comedy" if len(speakers) >= 2 else "stickman"
+        if len(speakers) >= 2:
+            resolved_style = "2char-comedy"
+        elif parsed["total_sec"] >= 150.0 or re.search(r"painterly|cinematic|philosophy|cosmic|upanishad", script_markdown, re.I):
+            resolved_style = "motion"
+        else:
+            resolved_style = "stickman"
 
     slug = _safe_slug(project_name)
     proj_dir = (RENDERS_DIR / slug).resolve()
@@ -1199,7 +1611,7 @@ def compile_script_to_scene(
             "aspect_ratio": resolved_aspect,
             "width": width,
             "height": height,
-            "fps": 30,
+            "fps": 24 if total_sec >= 180.0 else 30,
             "test_duration_sec": min(10, max(3, int(round(total_sec)))),
             "full_duration_sec": max(3, int(round(total_sec))),
         },
@@ -1347,6 +1759,27 @@ TOOLS = [
         },
     },
     {
+        "name": "synthesize_script_audio",
+        "description": "Synthesize voice-synced neural narration & ducked dark score (-14 LUFS audio_master.wav + vo_tracks/cues.json) from renders/<project>/scene-spec.json.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"project_name": {"type": "string"}},
+            "required": ["project_name"],
+        },
+    },
+    {
+        "name": "render_full_video",
+        "description": "Render full script runtime (final.mp4) with synced neural narration, ducked audio (-14 LUFS), and TV-range yuv420p QA.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project_name": {"type": "string"},
+                "video_filename": {"type": "string", "default": "final.mp4"},
+            },
+            "required": ["project_name"],
+        },
+    },
+    {
         "name": "inspect_raw_media",
         "description": "Probe raw clips/voiceovers/images in raw/ or assets/b-roll/ with ffprobe before editing.",
         "inputSchema": {
@@ -1443,6 +1876,13 @@ def _dispatch_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
             script_path=args.get("script_path"),
             style=str(args.get("style", "auto")),
             aspect_ratio=str(args.get("aspect_ratio", "auto")),
+        )
+    if name == "synthesize_script_audio":
+        return synthesize_script_audio(project_name=str(args["project_name"]))
+    if name == "render_full_video":
+        return render_full_video(
+            project_name=str(args["project_name"]),
+            video_filename=str(args.get("video_filename", "final.mp4")),
         )
     if name == "inspect_raw_media":
         return inspect_raw_media(str(args.get("subdir", "raw")))

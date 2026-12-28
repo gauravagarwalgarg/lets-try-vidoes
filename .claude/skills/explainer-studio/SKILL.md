@@ -34,6 +34,7 @@ tools:
 
 ## Reference Files (Load On-Demand)
 
+- `references/cinema-documentary-standard.md` **Mandatory HD quality gate** for historical, philosophical, and documentary scripts (painterly chiaroscuro plates, 2.5D Ken Burns push-ins, antique-gold editorial serif typography, and acoustic harmonic underscores).
 - `references/readcheck-and-audio-qa.md` Dual-aspect (`16:9` & `9:16`) bounding-box overlap check, blank-frame variance guard, and `-14 LUFS` sidechain audio mastering.
 
 ## Core Narrative & Visual Rules
