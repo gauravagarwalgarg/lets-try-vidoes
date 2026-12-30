@@ -47,8 +47,8 @@ tools:
 
 ## Studio Guardrails
 
-1. **No Bloat**: Start with HyperFrames + FFmpeg (or Three.js + FFmpeg). Add Blender MCP only for true 3D meshes/raytracing; add Rapier only for rigid-body physics; add Postprocessing only on Three.js scenes.
+1. **No Bloat & Hardware Routing**: Run `benchmark_hardware_render` first. Start with local `Three.js` (`node_modules/three`) + FFmpeg for continuous 3D motion on CPU/low-RAM hosts (`10s–10m+`); scope headless CPU Blender to `--still-only` hero frames, thumbnails, and `<= 3s` stingers unless GPU acceleration is present. Add Rapier only for rigid-body physics; add Postprocessing only on Three.js scenes.
 2. **10-Second Rule**: Never render a 60s+ video without first rendering and inspecting a 5–10s test.
-3. **Always Verify Text Safety**: For `1080x1920` YouTube Shorts, keep titles inside the center safe box (avoid bottom 20% caption/UI zone and right 15% action buttons).
-4. **Never Invent Install Commands**: Check `references/motion-studio-repos.md` and the repo's current README before executing installs. Ask the user before running remote installer scripts.
+3. **Always Verify Text Safety**: For `1080x1920` YouTube Shorts, keep titles and subtitles inside `x: 60..920`, `y: 180..1500` (clear of bottom `380px` and right `140px` UI overlays).
+4. **Competitor Hook Research**: Use `fetch_youtube_transcript` to tear down pacing and hooks when planning new scripts without copying assets.
 5. **Close the Loop with YouTube**: Every final render ends with `sub-skills/package-youtube.md` so the video ships with complete metadata, chapters (`0:00`), SEO description, and thumbnail concepts.

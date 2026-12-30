@@ -60,6 +60,51 @@ def detect_platform_profile() -> dict[str, Any]:
     }
 
 
+def detect_hardware_profile() -> dict[str, Any]:
+    """Measure CPU cores, host RAM, GPU presence, and local Three.js/Blender capabilities."""
+    cpu_count = os.cpu_count() or 2
+    cpu_model = platform.processor() or platform.machine()
+    cpuinfo = Path("/proc/cpuinfo")
+    if cpuinfo.exists():
+        for line in cpuinfo.read_text(encoding="utf-8", errors="ignore").splitlines():
+            if line.lower().startswith("model name"):
+                cpu_model = line.split(":", 1)[1].strip()
+                break
+
+    ram_gib: float | None = None
+    meminfo = Path("/proc/meminfo")
+    if meminfo.exists():
+        for line in meminfo.read_text(encoding="utf-8", errors="ignore").splitlines():
+            if line.startswith("MemTotal:"):
+                kb = int(re.sub(r"[^0-9]", "", line))
+                ram_gib = round(kb / (1024 * 1024), 2)
+                break
+
+    has_gpu = bool(shutil.which("nvidia-smi")) or Path("/dev/dxg").exists()
+    nvidia_ok = False
+    if shutil.which("nvidia-smi"):
+        nvidia_ok = subprocess.run(["nvidia-smi"], capture_output=True, check=False).returncode == 0
+
+    three_module = REPO_ROOT / "node_modules" / "three" / "build" / "three.module.js"
+    low_ram = ram_gib is not None and ram_gib <= 5.0
+    recommended_workers = 2 if (low_ram or cpu_count <= 4) else min(4, max(2, cpu_count // 2))
+
+    return {
+        "cpu_model": cpu_model,
+        "cpu_count": cpu_count,
+        "ram_gib": ram_gib,
+        "low_ram_host": low_ram,
+        "has_cuda_gpu": nvidia_ok,
+        "has_wsl_dxg": Path("/dev/dxg").exists(),
+        "local_threejs_ready": three_module.exists(),
+        "local_threejs_path": str(three_module) if three_module.exists() else None,
+        "blender_installed": bool(shutil.which("blender")),
+        "recommended_playwright_workers": recommended_workers,
+        "recommended_3d_longform_engine": "threejs" if (three_module.exists() and not nvidia_ok) else ("blender" if shutil.which("blender") else "html-canvas"),
+        "recommended_blender_scope": "stills, thumbnails, <=3s stingers" if not nvidia_ok else "full 3D + stills",
+    }
+
+
 def _run_version(cmd: list[str]) -> str | None:
     try:
         proc = subprocess.run(
@@ -176,20 +221,27 @@ def run_doctor() -> dict[str, Any]:
     if not checks["blender"]["installed"]:
         if prof["is_wsl"]:
             recommendations.append(
-                "Blender not found inside WSL2 (optional for 3D). Recommended on Windows+WSL2: "
-                "install Blender 4.x natively on Windows for full GPU speed and enable mcp-for-blender on localhost:9876."
+                "Blender not found inside WSL2 (optional for hero stills/thumbnails). Install `sudo apt install blender` "
+                "or use local Three.js (`node_modules/three`) for fast 10s-10m 3D animations."
             )
         else:
-            recommendations.append("Install Blender 3.0+ only if creating raytraced/mesh 3D scenes.")
+            recommendations.append("Install Blender 3.0+ for 3D stills/thumbnails, or use local Three.js for fast 3D motion.")
+
+    hw = detect_hardware_profile()
+    if not hw["local_threejs_ready"]:
+        recommendations.append("Run `npm install --save-dev three` so local 3D Three.js animations render offline with zero CDN failures.")
+    checks["three_npm_package"] = {"installed": hw["local_threejs_ready"], "path": hw["local_threejs_path"]}
 
     if not checks["uv"]["installed"]:
         recommendations.append("Install uv (for Blender MCP / Python tools): curl -LsSf https://astral.sh/uv/install.sh | sh")
 
     return {
         "platform": prof,
+        "hardware": hw,
         "tools": checks,
         "core_2d_ready": bool(checks["ffmpeg"]["installed"] and node_ok),
         "browser_3d_ready": bool(checks["ffmpeg"]["installed"] and (node_pw_ok or pw_ok)),
+        "threejs_3d_ready": bool(checks["ffmpeg"]["installed"] and node_pw_ok and hw["local_threejs_ready"]),
         "recommendations": recommendations,
     }
 
@@ -208,14 +260,29 @@ def select_toolset(
 ) -> dict[str, Any]:
     """Select the smallest Motion Studio repo stack for a video goal."""
     goal_norm = goal.strip().lower()
+    hw = detect_hardware_profile()
     repos: list[dict[str, str]] = []
     add_later: list[str] = []
     license_notes: list[str] = []
 
-    if any(k in goal_norm for k in ("blender", "photoreal", "3d film", "glass", "mesh")):
+    wants_blender = any(k in goal_norm for k in ("blender", "photoreal", "3d film", "glass", "mesh"))
+    wants_still = any(k in goal_norm for k in ("still", "thumbnail", "stinger", "keyframe"))
+    prefer_threejs_longform = wants_blender and not wants_still and duration_sec >= 10 and not hw["has_cuda_gpu"] and hw["local_threejs_ready"]
+
+    if wants_blender and not prefer_threejs_longform:
         repos.append({"id": "03", "name": "Blender MCP", "repo": "ahujasid/mcp-for-blender", "install": "claude mcp add blender uvx mcp-for-blender"})
         repos.append({"id": "02", "name": "FFmpeg", "repo": "FFmpeg/FFmpeg", "install": "brew install ffmpeg / apt install ffmpeg"})
         add_later.append("Blender Skills (18: arjun988/blender-skills) for complex rigging/materials")
+    elif prefer_threejs_longform or any(k in goal_norm for k in ("3d", "three", "physics", "cube", "planet", "orbit", "browser")) or needs_physics:
+        repos.append({"id": "09", "name": "three.js", "repo": "mrdoob/three.js", "install": "npm install --save-dev three"})
+        repos.append({"id": "02", "name": "FFmpeg", "repo": "FFmpeg/FFmpeg", "install": "brew install ffmpeg / apt install ffmpeg"})
+        if prefer_threejs_longform:
+            add_later.append("Blender 5.x (--still-only) for hero thumbnails / 3D stills / <=3s stingers (~12-27s/frame headless CPU vs ~0.3s/frame Three.js).")
+        if needs_physics:
+            repos.append({"id": "04", "name": "Rapier", "repo": "dimforge/rapier", "install": "npm install @dimforge/rapier3d-compat"})
+        if needs_film_look:
+            repos.append({"id": "06", "name": "Postprocessing", "repo": "pmndrs/postprocessing", "install": "npm install three postprocessing"})
+        add_later.append("Theatre.js (05) for keyframed camera curves; note studio is AGPL-3.0 and repo quiet since 2024.")
     elif any(k in goal_norm for k in ("math", "manim", "equation", "algorithm")):
         repos.append({"id": "13", "name": "Manim", "repo": "ManimCommunity/manim", "install": "pip install manim"})
         repos.append({"id": "02", "name": "FFmpeg", "repo": "FFmpeg/FFmpeg", "install": "brew install ffmpeg / apt install ffmpeg"})
@@ -224,14 +291,6 @@ def select_toolset(
         repos.append({"id": "12", "name": "Remotion Skills", "repo": "remotion-dev/skills", "install": "npx remotion skills add"})
         repos.append({"id": "02", "name": "FFmpeg", "repo": "FFmpeg/FFmpeg", "install": "brew install ffmpeg / apt install ffmpeg"})
         license_notes.append("Remotion requires a paid company license for larger companies (free for individuals/small teams).")
-    elif any(k in goal_norm for k in ("3d", "three", "physics", "cube", "planet", "orbit", "browser")) or needs_physics:
-        repos.append({"id": "09", "name": "three.js", "repo": "mrdoob/three.js", "install": "npm install three"})
-        repos.append({"id": "02", "name": "FFmpeg", "repo": "FFmpeg/FFmpeg", "install": "brew install ffmpeg / apt install ffmpeg"})
-        if needs_physics:
-            repos.append({"id": "04", "name": "Rapier", "repo": "dimforge/rapier", "install": "npm install @dimforge/rapier3d-compat"})
-        if needs_film_look:
-            repos.append({"id": "06", "name": "Postprocessing", "repo": "pmndrs/postprocessing", "install": "npm install three postprocessing"})
-        add_later.append("Theatre.js (05) for keyframed camera curves; note studio is AGPL-3.0 and repo quiet since 2024.")
     elif any(k in goal_norm for k in ("stickman", "whiteboard", "doodle", "scribe", "character")):
         repos.append({"id": "01", "name": "HyperFrames / Canvas", "repo": "heygen-com/hyperframes", "install": "npx skills add heygen-com/hyperframes"})
         repos.append({"id": "02", "name": "FFmpeg", "repo": "FFmpeg/FFmpeg", "install": "brew install ffmpeg / apt install ffmpeg"})
@@ -252,6 +311,7 @@ def select_toolset(
     resolution = "1080x1920" if aspect_ratio == "9:16" else "1920x1080"
     return {
         "goal": goal,
+        "hardware_routing": hw,
         "format": {"aspect_ratio": aspect_ratio, "resolution": resolution, "full_duration_sec": duration_sec, "mandatory_first_test_sec": min(10, duration_sec)},
         "minimal_stack": repos,
         "add_only_if_needed": add_later,
@@ -516,16 +576,26 @@ def _capture_html_frames(
             old_f.unlink()
     frames_dir.mkdir(parents=True, exist_ok=True)
     node_env = {**os.environ, "NODE_PATH": str(REPO_ROOT / "node_modules")}
+    hw = detect_hardware_profile()
     total = max(1, int(round(duration_sec * fps)))
     workers = max(1, min(6, workers))
+    if hw["low_ram_host"]:
+        workers = min(workers, hw["recommended_playwright_workers"])
     resume_js = "true" if resume else "false"
+    repo_root_js = json.dumps(str(REPO_ROOT))
+    proj_root_js = json.dumps(str(proj_dir))
     capture_js = (
         "const { chromium } = require('playwright'); const fs = require('fs'); const http = require('http'); const path = require('path');"
-        "const mime = { '.html': 'text/html', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.json': 'application/json', '.js': 'application/javascript' };"
+        "const mime = { '.html': 'text/html', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.json': 'application/json', '.js': 'application/javascript', '.mjs': 'application/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };"
+        f"const PROJ_ROOT = {proj_root_js}, REPO_ROOT = {repo_root_js};"
         "const srv = http.createServer((req, res) => {"
         "  const rel = decodeURIComponent(req.url.split('?')[0].replace(/^\\//, '') || 'index.html');"
-        "  const fp = path.resolve(rel);"
-        "  if (!fs.existsSync(fp)) { res.writeHead(404); return res.end(); }"
+        "  let fp = path.resolve(PROJ_ROOT, rel);"
+        "  if (!fp.startsWith(PROJ_ROOT) || !fs.existsSync(fp)) {"
+        "    const repoFp = path.resolve(REPO_ROOT, rel);"
+        "    if (repoFp.startsWith(REPO_ROOT) && fs.existsSync(repoFp)) fp = repoFp;"
+        "  }"
+        "  if ((!fp.startsWith(PROJ_ROOT) && !fp.startsWith(REPO_ROOT)) || !fs.existsSync(fp)) { res.writeHead(404); return res.end(); }"
         "  res.writeHead(200, { 'Content-Type': mime[path.extname(fp).toLowerCase()] || 'application/octet-stream' });"
         "  fs.createReadStream(fp).pipe(res);"
         "});"
@@ -534,7 +604,7 @@ def _capture_html_frames(
         " const port = srv.address().port;"
         f" const fps = {fps}, total = {total}, WORKERS = {workers}, RESUME = {resume_js};"
         " const chunk = Math.ceil(total / WORKERS);"
-        " const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader'] });"
+        " const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--disable-dev-shm-usage'] });"
         " await Promise.all(Array.from({ length: WORKERS }, async (_, w) => {"
         f"   const page = await browser.newPage({{ viewport: {{ width: {width}, height: {height} }} }});"
         "   await p_goto(page, port);"
@@ -593,6 +663,21 @@ def synthesize_script_audio(project_name: str, duration_sec: float | None = None
     full_dur = float(duration_sec or spec.get("format", {}).get("full_duration_sec", 10.0))
     vo_dir = proj_dir / "vo_tracks"
     vo_dir.mkdir(parents=True, exist_ok=True)
+    custom_cues_path = vo_dir / "cues.json"
+    if (proj_dir / "build_voiceover.py").exists() and custom_cues_path.exists():
+        try:
+            existing_cues = json.loads(custom_cues_path.read_text(encoding="utf-8"))
+            if isinstance(existing_cues, list) and len(existing_cues) > len(scenes):
+                vo_src = proj_dir / "vo_120s.wav"
+                master_out = proj_dir / "audio_master.wav"
+                return {
+                    "preserved_custom_cues": True,
+                    "cue_count": len(existing_cues),
+                    "audio_master": str(vo_src if vo_src.exists() else master_out),
+                    "cues_json": str(custom_cues_path),
+                }
+        except Exception:
+            pass
 
     hindi_markers = ("chahiye", "kisliye", "kya", "bhai", "arey", "rupee", "paisa")
     speakers_seen: list[str] = []
@@ -1097,7 +1182,7 @@ def _parse_script_markdown(text: str) -> dict[str, Any]:
     in_vo_block = False
     for raw_line in text.splitlines():
         line = raw_line.strip()
-        if not line or line.startswith("```") or line == "---":
+        if not line or line.startswith("```") or line == "---" or line.startswith(">") or line.startswith("<!--"):
             in_vo_block = False
             continue
         # Strip markdown headings & bold/bullet markers cleanly so nested markdown templates parse uniformly
@@ -1119,6 +1204,9 @@ def _parse_script_markdown(text: str) -> dict[str, Any]:
                 "title": m_act.group(3).strip(),
                 "visual": "", "sfx": "", "vo": "",
             }
+            continue
+
+        if line.startswith("#") and current_act is None:
             continue
 
         if current_act is not None:
@@ -1202,8 +1290,152 @@ def _parse_script_markdown(text: str) -> dict[str, Any]:
     return {"meta": meta, "speakers": speakers, "scenes": scenes, "total_sec": round(cursor_sec, 2)}
 
 
+def _build_threejs_script_html(spec: dict[str, Any]) -> str:
+    """Build a Three.js 3D Conversation Stage HTML renderer driven by local node_modules/three & vo_tracks/cues.json."""
+    w = int(spec["format"]["width"])
+    h = int(spec["format"]["height"])
+    dur = float(spec["format"]["full_duration_sec"])
+    scenes_json = json.dumps(spec["scenes"])
+    speakers = spec.get("speakers") or []
+    s0 = json.dumps(speakers[0] if len(speakers) > 0 else "HERO")
+    s1 = json.dumps(speakers[1] if len(speakers) > 1 else "COUNTERPART")
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>{spec["title"]}</title>
+  <style>
+    * {{ box-sizing: border-box; margin: 0; padding: 0; }}
+    html, body {{ width: {w}px; height: {h}px; overflow: hidden; background: #0B0F17; font-family: system-ui, sans-serif; }}
+    canvas {{ position: fixed; inset: 0; width: {w}px; height: {h}px; display: block; }}
+  </style>
+</head>
+<body>
+  <canvas id="stage" width="{w}" height="{h}"></canvas>
+  <script type="module">
+    import * as THREE from '/node_modules/three/build/three.module.js';
+    const W = {w}, H = {h}, DURATION = {dur};
+    const SCENES = {scenes_json};
+    const SPEAKER_A = {s0}, SPEAKER_B = {s1};
+    let AUDIO_CUES = [];
+    window.__SCENE_READY = false;
+    fetch('vo_tracks/cues.json').then((r) => (r.ok ? r.json() : [])).then((d) => {{ if (Array.isArray(d)) AUDIO_CUES = d; }}).catch(() => {{}}).finally(() => {{ window.__SCENE_READY = true; }});
+
+    const stageCanvas = document.getElementById('stage');
+    const ctx2d = stageCanvas.getContext('2d');
+    const glCanvas = document.createElement('canvas');
+    glCanvas.width = W; glCanvas.height = H;
+    const renderer = new THREE.WebGLRenderer({{ canvas: glCanvas, antialias: true, preserveDrawingBuffer: true }});
+    renderer.setSize(W, H, false);
+    renderer.shadowMap.enabled = true;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.18;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0b101b);
+    scene.fog = new THREE.FogExp2(0x0b101b, 0.055);
+    const camera = new THREE.PerspectiveCamera(40, W / H, 0.1, 100);
+
+    const hemi = new THREE.HemisphereLight(0xffe7c2, 0x162238, 0.75);
+    scene.add(hemi);
+    const keyLight = new THREE.SpotLight(0xffb454, 48, 22, 0.72, 0.5, 1.4);
+    keyLight.position.set(1.8, 4.6, 3.2);
+    keyLight.castShadow = true;
+    scene.add(keyLight);
+    const rimLight = new THREE.PointLight(0x38bdf8, 18, 16);
+    rimLight.position.set(-2.5, 2.8, -1.6);
+    scene.add(rimLight);
+
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(24, 24), new THREE.MeshStandardMaterial({{ color: 0x151c2c, roughness: 0.75 }}));
+    floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true;
+    scene.add(floor);
+    const table = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.1, 1.1), new THREE.MeshStandardMaterial({{ color: 0x6b3e26, roughness: 0.4 }}));
+    table.position.set(0, 0.85, 0); table.castShadow = true; table.receiveShadow = true;
+    scene.add(table);
+
+    function makePuppet(shirtHex, skinHex, apron) {{
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.24, 0.62, 10, 20), new THREE.MeshStandardMaterial({{ color: shirtHex, roughness: 0.6 }}));
+      body.position.y = 0.72; body.castShadow = true; g.add(body);
+      const headGroup = new THREE.Group();
+      headGroup.position.set(0, 1.38, 0);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 24, 24), new THREE.MeshStandardMaterial({{ color: skinHex, roughness: 0.5 }}));
+      head.castShadow = true; headGroup.add(head);
+      const eyeM = new THREE.MeshBasicMaterial({{ color: 0x0f172a }});
+      const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.028, 12, 12), eyeM); eyeL.position.set(-0.075, 0.03, 0.195);
+      const eyeR = eyeL.clone(); eyeR.position.x = 0.075;
+      const jaw = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.03, 0.05), new THREE.MeshStandardMaterial({{ color: 0x991b1b }}));
+      jaw.position.set(0, -0.075, 0.195);
+      headGroup.add(eyeL, eyeR, jaw);
+      g.add(headGroup);
+      const armR = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.42, 8, 12), new THREE.MeshStandardMaterial({{ color: shirtHex, roughness: 0.6 }}));
+      armR.position.set(0.32, 0.88, 0.08); g.add(armR);
+      if (apron) {{
+        const bow = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.05, 0.04), new THREE.MeshStandardMaterial({{ color: 0xef4444 }}));
+        bow.position.set(0, 1.12, 0.22); g.add(bow);
+      }}
+      return {{ root: g, headGroup, eyeL, eyeR, jaw, armR }};
+    }}
+
+    const actorA = makePuppet(0x2563eb, 0xf2c29b, false);
+    actorA.root.position.set(-0.78, 0.18, 0.15); actorA.root.rotation.y = 0.55;
+    scene.add(actorA.root);
+    const actorB = makePuppet(0xf8fafc, 0xebba94, true);
+    actorB.root.position.set(0.85, 0.18, -0.2); actorB.root.rotation.y = -0.62;
+    scene.add(actorB.root);
+
+    window.__renderAtTime = function (tSec) {{
+      const t = Math.max(0, Math.min(DURATION, tSec));
+      const idx = Math.max(0, SCENES.findIndex(s => t >= s.start_sec && t <= s.end_sec));
+      const sc = SCENES[idx] || SCENES[0];
+      const cue = AUDIO_CUES.find(c => t >= (c.start_s || 0) - 0.1 && t <= (c.end_s || 0) + 0.35) || AUDIO_CUES.filter(c => (c.start_s || 0) <= t).pop();
+      const spk = (cue && cue.speaker) || sc.speaker || SPEAKER_A;
+      const talk = Boolean(cue && t >= (cue.start_s || 0) && t <= (cue.end_s || 0));
+      const isB = spk === SPEAKER_B;
+
+      actorA.jaw.scale.y = (talk && !isB) ? (1.0 + Math.abs(Math.sin(t * 22)) * 2.2) : 0.6;
+      actorB.jaw.scale.y = (talk && isB) ? (1.0 + Math.abs(Math.sin(t * 22)) * 2.2) : 0.6;
+      actorA.headGroup.rotation.y = isB ? 0.18 : Math.sin(t * 2.5) * 0.1;
+      actorB.headGroup.rotation.y = isB ? Math.sin(t * 3.1) * 0.12 : -0.18;
+      actorA.armR.rotation.x = (!isB && talk) ? -0.9 + Math.sin(t * 7) * 0.3 : -0.25;
+      actorB.armR.rotation.x = (isB && talk) ? -1.1 + Math.sin(t * 6) * 0.25 : -0.2;
+
+      const shot = (idx % 3);
+      if (shot === 0) {{ camera.position.set(Math.sin(t * 0.4) * 0.35, 1.95, 4.1); camera.lookAt(0, 1.25, 0); }}
+      else if (isB) {{ camera.position.set(-0.25, 1.65, 2.35); camera.lookAt(0.75, 1.45, -0.15); }}
+      else {{ camera.position.set(0.25, 1.65, 2.45); camera.lookAt(-0.72, 1.45, 0.1); }}
+
+      renderer.render(scene, camera);
+      ctx2d.clearRect(0, 0, W, H);
+      ctx2d.drawImage(glCanvas, 0, 0);
+
+      const safeLeft = 64, safeTop = H > W ? 210 : 54, maxW = W > H ? 1200 : 840;
+      const tag = (cue && cue.tag) || sc.chapter_label || 'SCENE';
+      ctx2d.fillStyle = isB ? '#F59E0B' : '#38BDF8';
+      ctx2d.font = '800 26px system-ui, sans-serif';
+      ctx2d.fillText(String(tag).toUpperCase(), safeLeft, safeTop);
+
+      const cap = (cue && (cue.caption || cue.text)) || sc.overlay_text || '';
+      ctx2d.font = '800 40px system-ui, sans-serif';
+      ctx2d.textAlign = 'center';
+      const capX = H > W ? 490 : W * 0.5;
+      const capY = H > W ? 1420 : H - 96;
+      ctx2d.lineWidth = 8; ctx2d.strokeStyle = 'rgba(2,6,23,0.92)';
+      ctx2d.strokeText(cap.slice(0, 64), capX, capY, maxW);
+      ctx2d.fillStyle = '#F8FAFC';
+      ctx2d.fillText(cap.slice(0, 64), capX, capY, maxW);
+      ctx2d.textAlign = 'left';
+    }};
+    const t0 = performance.now();
+    (function tick(now) {{ if (!window.__manualMode) {{ window.__renderAtTime(((now - t0) / 1000) % DURATION); requestAnimationFrame(tick); }} }})(performance.now());
+  </script>
+</body>
+</html>
+"""
+
+
 def _build_script_html(spec: dict[str, Any], style_mode: str) -> str:
-    """Build a deterministic HTML5 Canvas/CSS renderer driven by scene-spec.json."""
+    """Build a deterministic HTML5 Canvas/CSS/Three.js renderer driven by scene-spec.json."""
     w = int(spec["format"]["width"])
     h = int(spec["format"]["height"])
     dur = float(spec["format"]["full_duration_sec"])
@@ -1211,6 +1443,9 @@ def _build_script_html(spec: dict[str, Any], style_mode: str) -> str:
     speakers = spec.get("speakers") or []
     s0 = speakers[0] if len(speakers) > 0 else "CHAR A"
     s1 = speakers[1] if len(speakers) > 1 else "CHAR B"
+
+    if style_mode == "3d":
+        return _build_threejs_script_html(spec)
 
     if style_mode in ("2char-comedy", "stickman"):
         two_chars = "true" if (style_mode == "2char-comedy" or len(speakers) >= 2) else "false"
@@ -1547,7 +1782,9 @@ def render_full_video(project_name: str, video_filename: str = "final.mp4") -> d
     if out_mp4.exists():
         out_mp4.unlink()
 
-    ok_cap, logs = _capture_html_frames(proj_dir, frames_dir, width, height, full_dur, fps=fps, workers=6, resume=True)
+    hw = detect_hardware_profile()
+    safe_workers = hw["recommended_playwright_workers"] if hw["low_ram_host"] else 3
+    ok_cap, logs = _capture_html_frames(proj_dir, frames_dir, width, height, full_dur, fps=fps, workers=safe_workers, resume=True)
     if not ok_cap:
         return {"status": "render_failed", "logs": logs[-1200:]}
     ok_enc, enc_logs = _encode_frames_with_audio(frames_dir, out_mp4, fps, audio_master if audio_master.exists() else None, full_dur)
@@ -1556,6 +1793,45 @@ def render_full_video(project_name: str, video_filename: str = "final.mp4") -> d
         return {"status": "encode_failed", "logs": logs[-1200:]}
     qa = inspect_render_qa(slug, video_filename)
     return {"project": slug, "video_path": str(out_mp4), "audio": audio_info, "qa": qa}
+
+
+def benchmark_hardware_render() -> dict[str, Any]:
+    """Return hardware CPU/RAM/GPU telemetry and optimal engine routing (Three.js vs Blender)."""
+    hw = detect_hardware_profile()
+    return {
+        "hardware": hw,
+        "engine_allocation": {
+            "longform_3d_animated_video": "threejs (local node_modules/three + Playwright SwiftShader + FFmpeg yuv420p)" if hw["local_threejs_ready"] else "install node_modules/three first",
+            "blender_role": "hero stills, YouTube thumbnails, <=3s title stingers (--still-only / --start-frame N --end-frame M)" if not hw["has_cuda_gpu"] else "full 3D + stills",
+            "ffmpeg_audio_video_workers": hw["recommended_playwright_workers"],
+        },
+        "measured_speed_guide": {
+            "blender_eevee_cpu_headless": "~11.6s to 27.1s per single frame on CPU/llvmpipe (stills/thumbnails/stingers)",
+            "threejs_local_swiftshader": "~0.25s to 0.45s per frame over local HTTP (10s test in seconds, 2m-10m full animated 3D feasible)",
+        },
+    }
+
+
+def fetch_youtube_transcript(video_url_or_id: str, lang: str = "en", fmt: str = "segments") -> dict[str, Any]:
+    """Fetch a YouTube video's captions/transcript using the YouTube skill script."""
+    script_py = REPO_ROOT / ".claude" / "skills" / "youtube" / "execution" / "fetch_transcript.py"
+    if not script_py.exists():
+        raise FileNotFoundError(f"Transcript fetcher not found: {script_py}")
+    proc = subprocess.run(
+        [sys.executable, str(script_py), video_url_or_id, "--lang", lang, "--format", fmt],
+        cwd=str(REPO_ROOT),
+        capture_output=True,
+        text=True,
+        timeout=45,
+        check=False,
+    )
+    out = proc.stdout.strip()
+    if proc.returncode != 0:
+        return {"ok": False, "returncode": proc.returncode, "stderr": proc.stderr.strip(), "stdout": out}
+    try:
+        return {"ok": True, "transcript": json.loads(out)}
+    except json.JSONDecodeError:
+        return {"ok": True, "transcript_text": out}
 
 
 def compile_script_to_scene(
@@ -1752,7 +2028,7 @@ TOOLS = [
                 "project_name": {"type": "string", "description": "Target project slug under renders/"},
                 "script_markdown": {"type": "string", "description": "Raw markdown contents of script.md (use when user attaches or pastes script.md)"},
                 "script_path": {"type": "string", "description": "Optional repo-relative path to script.md"},
-                "style": {"type": "string", "enum": ["auto", "2char-comedy", "stickman", "motion"], "default": "auto"},
+                "style": {"type": "string", "enum": ["auto", "3d", "2char-comedy", "stickman", "motion"], "default": "auto"},
                 "aspect_ratio": {"type": "string", "enum": ["auto", "9:16", "16:9"], "default": "auto"},
             },
             "required": ["project_name"],
@@ -1799,6 +2075,24 @@ TOOLS = [
                 "min_silence_sec": {"type": "number", "default": 0.45},
             },
             "required": ["input_rel_path", "project_name"],
+        },
+    },
+    {
+        "name": "benchmark_hardware_render",
+        "description": "Inspect CPU, RAM, CUDA/GPU availability, local node_modules/three, and Blender 5.x to return optimal Three.js vs Blender engine routing and safe worker counts.",
+        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+    },
+    {
+        "name": "fetch_youtube_transcript",
+        "description": "Fetch a YouTube video transcript/captions (via YouTube execution tool / yt-dlp) for hook & pacing teardown.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "video_url_or_id": {"type": "string", "description": "11-char YouTube video ID or URL"},
+                "lang": {"type": "string", "default": "en"},
+                "fmt": {"type": "string", "enum": ["json", "text", "segments"], "default": "segments"},
+            },
+            "required": ["video_url_or_id"],
         },
     },
 ]
@@ -1892,6 +2186,14 @@ def _dispatch_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
             project_name=str(args["project_name"]),
             silence_db=str(args.get("silence_db", "-35dB")),
             min_silence_sec=float(args.get("min_silence_sec", 0.45)),
+        )
+    if name == "benchmark_hardware_render":
+        return benchmark_hardware_render()
+    if name == "fetch_youtube_transcript":
+        return fetch_youtube_transcript(
+            video_url_or_id=str(args["video_url_or_id"]),
+            lang=str(args.get("lang", "en")),
+            fmt=str(args.get("fmt", "segments")),
         )
     raise ValueError(f"Unknown tool: {name}")
 

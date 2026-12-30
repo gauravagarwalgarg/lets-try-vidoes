@@ -9,8 +9,8 @@ Build deterministic 3D scenes, physics simulations, postprocessing film looks, a
 
 ## Engineering Rules
 
-1. **Deterministic Time Hook**: Expose `window.__renderAtTime(tSeconds)` on the page so a headless browser (Playwright/Puppeteer) or HyperFrames can step through exact timestamps `t = i / fps` without real-time frame drops.
-2. **Physics Stepping (Rapier)**: When using `@dimforge/rapier3d-compat`, step the physics world deterministically with fixed `dt = 1 / 60` inside `__renderAtTime` (reset & replay or cache transforms for reproducible scrubbing).
-3. **Film Look (Postprocessing)**: Add subtle UnrealBloom + Vignette (`pmndrs/postprocessing`) sparingly; verify text overlays sit in a crisp DOM/Canvas HUD layer *after* bloom so typography stays razor-sharp.
-4. **Audio in Code (Tone.js)**: Render synths/risers/impacts via `Tone.Offline` to a `.wav` buffer and mix into the `.mp4` with FFmpeg (`-af loudnorm=I=-14:TP=-1.5:LRA=11`).
-5. **Headless WebGL on WSL2/Linux**: Pass `--use-gl=angle --use-angle=swiftshader` (or Vulkan/WSLg GPU) when launching headless Chromium.
+1. **Offline Local Import (`node_modules/three`)**: Never depend on external CDN scripts during headless rendering. Import Three.js via same-origin HTTP `/node_modules/three/build/three.module.js` (`mcp_motion_harness.py` serves `REPO_ROOT` fallback automatically).
+2. **Deterministic Time Hook (`window.__renderAtTime(tSeconds)`)**: Expose `window.__renderAtTime(tSeconds)` driven strictly by `tSeconds` and `vo_tracks/cues.json` audio beat timestamps (zero `Math.random()` or `Date.now()`). Set `window.__SCENE_READY = true` once fonts, JSON cues, or textures finish loading.
+3. **Dual-Canvas `#stage` Compositor**: Render Three.js onto an offscreen `WebGLRenderer({ preserveDrawingBuffer: true })` canvas, composite it onto `<canvas id="stage">` via `ctx2d.drawImage(glCanvas, 0, 0)`, then draw sharp safe-zone subtitles and HUD telemetry on `#stage` (`canvas#stage.toDataURL('image/jpeg', 0.94)` captures `~10x` faster than full DOM screenshots).
+4. **Physics Stepping (Rapier)**: When using `@dimforge/rapier3d-compat`, step the physics world deterministically with fixed `dt = 1 / 60` inside `__renderAtTime` (reset & replay or cache transforms for reproducible scrubbing).
+5. **Memory-Safe WSL2 Workers**: On hosts with `<= 4 GiB` RAM, cap headless Chromium workers to `2` with `--use-gl=angle --use-angle=swiftshader --disable-dev-shm-usage` so long-form `2m–10m` captures never trigger OOM kills.

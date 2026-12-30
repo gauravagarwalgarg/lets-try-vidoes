@@ -21,6 +21,8 @@ flowchart LR
 |----------|--------------------|
 | [ARCHITECTURE.md](./ARCHITECTURE.md) | First-principles 3-layer design across all 5 skills and pure-Python MCP server |
 | [PIPELINE.md](./PIPELINE.md) | End-to-end 6-stage pipeline, sequence diagrams, and 10s test + 6-beat QA state machine |
-| [TOOLSET_MATRIX.md](./TOOLSET_MATRIX.md) | Minimal repo selector flowchart across 20 rendering/motion tools + license caveats |
-| [CROSS_PLATFORM_SETUP.md](./CROSS_PLATFORM_SETUP.md) | Pure-bash macOS & WSL2 Ubuntu setup for Claude Code and Claude Desktop |
-| [SIMPLE_EXPERIMENTS.md](./SIMPLE_EXPERIMENTS.md) | 6 starter 3D, isometric, and stickman experiments with copy-paste prompts |
+| [TOOLSET_MATRIX.md](./TOOLSET_MATRIX.md) | Hardware-aware selector across `three.js`, `Blender 5.x`, and 20 motion tools + licenses |
+| [CROSS_PLATFORM_SETUP.md](./CROSS_PLATFORM_SETUP.md) | Pure-bash macOS & WSL2 Ubuntu setup for Antigravity, Claude Code, and Claude Desktop |
+| [SIMPLE_EXPERIMENTS.md](./SIMPLE_EXPERIMENTS.md) | 7 starter 3D, isometric, stickman & comedy experiments with copy-paste prompts |
+| [SAMPLE_PROMPTS.md](./SAMPLE_PROMPTS.md) | Ready-to-run prompts for full-context Three.js 3D, Blender stills, YouTube teardown & raw edits |
+| [SAMPLE_COMEDY_SCRIPT_10MIN.md](./SAMPLE_COMEDY_SCRIPT_10MIN.md) | Full 10-minute (`16:9`) 3-character hard-core comedy script ready for `compile_script_to_scene` |

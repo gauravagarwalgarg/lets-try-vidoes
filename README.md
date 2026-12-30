@@ -29,6 +29,8 @@ Read the full Mermaid documentation in [`docs/`](./docs/README.md):
 - [20-Repo Minimal Toolset Matrix](./docs/TOOLSET_MATRIX.md)
 - [Mac & WSL2 Ubuntu Setup (Pure Bash)](./docs/CROSS_PLATFORM_SETUP.md)
 - [Starter Video Experiments](./docs/SIMPLE_EXPERIMENTS.md)
+- [Sample Antigravity & Claude Prompts](./docs/SAMPLE_PROMPTS.md)
+- [10-Minute Comedy Sketch Script (`The ₹47 Splitwise Court-Martial`)](./docs/SAMPLE_COMEDY_SCRIPT_10MIN.md)
 
 ---
 

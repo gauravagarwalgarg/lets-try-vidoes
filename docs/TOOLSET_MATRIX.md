@@ -8,13 +8,14 @@ First-principles rule: **the model alone is not enough, and you do not need all 
 
 ```mermaid
 flowchart TD
-    Start["What kind of video are you making?"] --> Q1{"Need true raytraced\n3D meshes or glass?"}
-    Q1 -->|Yes| B1["Blender MCP (03) + FFmpeg (02)\nOptional: Blender Skills (18)"]
-    Q1 -->|No| Q2{"Need interactive/browser\n3D or physics?"}
+    Start["What kind of video are you making?"] --> HW["Run benchmark_hardware_render()"]
+    HW --> Q1{"Photoreal still, thumbnail,\nor has discrete CUDA/Metal GPU?"}
+    Q1 -->|Yes| B1["Blender 5.x / MCP (03) + FFmpeg (02)\nOn CPU-only: scope to --still-only or <=3s stingers"]
+    Q1 -->|No| Q2{"Need 3D conversation,\ncamera cuts, or physics (10s-10m)?"}
 
     Q2 -->|Yes| Q3{"Need rigid-body\nphysics/collisions?"}
-    Q3 -->|Yes| T1["three.js (09) + Rapier (04) + FFmpeg (02)"]
-    Q3 -->|No| T2["three.js (09) + FFmpeg (02)\nOptional: R3F (10) if React"]
+    Q3 -->|Yes| T1["local three.js (09) + Rapier (04) + FFmpeg (02)"]
+    Q3 -->|No| T2["local three.js (09) + FFmpeg (02)\nDual-canvas #stage + workers=2 on <=4GB RAM"]
     T1 --> Opt3D["Optional Add-ons:\nPostprocessing (06), Theatre.js (05), Tone.js (07)"]
     T2 --> Opt3D
 

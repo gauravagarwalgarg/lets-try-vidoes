@@ -6,8 +6,9 @@ Flat geometric triangles, circles, and basic gradients fail visual QA for philos
 - Generate high-definition horizontal `16:9` (or `9:16`) painterly plates into `renders/<project>/assets/plates/` via `image-generator` (with rich chiaroscuro lighting, textured environments, natural proportions, and dark lower gradients for subtitle clarity).
 - If illustration capacity is temporarily unavailable, use atmospheric WebGL/Three.js particle shaders, procedural watercolor noise textures, layered depth silhouettes, and multi-pass radial lighting — never bare unshaded polygons.
 
-## 2. Dynamic 2.5D Camera Choreography (Ken Burns + Cross-Dissolves)
-- Never leave a frame frozen. Drive every scene plate through deterministic time `f(t)` with subtle `1.0x -> 1.14x` slow push-ins, horizontal pan drift, focal depth vignettes, floating golden dust motes, and `0.6s–1.0s` smooth cross-dissolves across scene cuts.
+## 2. Beat Pacing (8–12s Cut Cap) & Continuous 60 fps Layering
+- **Never hold a single visual frame across 30+ seconds**. Cut or morph to a dedicated new scene plate/diagram every **6–12 seconds** matched directly to the spoken script beat (wide -> medium -> macro -> abstract reveal -> payoff).
+- Drive every beat through deterministic time `f(t)` at **`60 fps`** (or `30 fps` minimum for quick tests) combining varied camera choreography (alternating zoom-ins, pull-outs, horizontal/diagonal pans), `0.6s–0.9s` cross-dissolves, AND continuous foreground motion layers (drifting golden dust motes, mist wisps, rippling light shimmer, or floating embers) so every frame feels alive.
 
 ## 3. Museum Editorial Typography & Bilingual Accents
 - Pair refined serif body subtitles (`#F5EFE6` warm ivory, subtle `8px` soft shadow) with muted antique gold (`#D4AF37` / `#F59E0B`) tracked uppercase section headers (`0.14em` letter-spacing) and subtle chapter thin rules.

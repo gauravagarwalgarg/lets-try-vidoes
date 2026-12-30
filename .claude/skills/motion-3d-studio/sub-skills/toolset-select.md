@@ -15,11 +15,11 @@ Select the smallest set of Motion Studio repositories required for the user's vi
 
 ## Execution Steps
 
-1. Run `harness_doctor` (or check installed binaries) to see what is already available on the host/WSL.
-2. Map the user's answers to the **Minimal Stack Decision Matrix** in `references/motion-studio-repos.md`.
-   - Default 2D motion/explainer: **HyperFrames (01) + FFmpeg (02)**.
-   - Default browser 3D: **three.js (09) + FFmpeg (02)** (add **Rapier (04)** only for physics; **Postprocessing (06)** only for bloom/DoF; **Tone.js (07)** only for code-generated audio).
-   - Default photoreal 3D: **Blender MCP (03) + FFmpeg (02)** (add **Blender Skills (18)** for complex modeling/rigging).
+1. Run `harness_doctor` and `benchmark_hardware_render` to inspect CPU cores, RAM, CUDA/GPU availability, local `node_modules/three`, and Blender before choosing a render engine.
+2. Map the user's answers to the **Hardware-Aware Stack Decision Matrix**:
+   - **2D Motion / Documentary Essay**: **HyperFrames (01) + FFmpeg (02)**.
+   - **Animated Browser 3D (`10s–10m+` Long-Form or Shorts, esp. CPU-only / `<= 4 GiB` WSL2 hosts)**: **three.js (local `node_modules/three` served over same-origin HTTP) + FFmpeg (02)** (~`0.25s–0.45s/frame` via SwiftShader with `<= 2` Playwright workers). Add **Rapier (04)** only for rigid-body physics; **Postprocessing (06)** only for bloom/DoF; **Tone.js (07)** only for code-generated audio.
+   - **Blender 5.x (CPU Headless / GPU)**: On hosts without a discrete CUDA/Metal GPU (`has_cuda_gpu == false`), Blender EEVEE/Cycles CPU averages `~12–27s/frame`. Scope headless CPU Blender strictly to **hero still frames, YouTube thumbnails, 3D prop stills, and `<= 3s` title stingers** unless GPU rendering (native GPU or Windows bridge) is active.
 3. Flag any license constraints (`LYGIA` non-commercial, `Remotion` company tier, `Theatre.js` AGPL studio + quiet since Aug 2024, `GSAP` standard no-charge terms).
 4. Check install commands against the upstream repo's README before executing, and ask user permission before running any remote installer script.
 

@@ -44,5 +44,10 @@ flowchart LR
 
 ## 6. Stickman Whiteboard Short (`experiments/06-stickman-whiteboard-short`)
 - **Format**: `9:16` Vertical (`1080x1920`), `10s` test · **Stack**: `HTML5 Canvas` (`#FDFDFC` paper grid) + `FFmpeg`
-- **Paste into Claude**:
+- **Paste into Claude / Antigravity**:
   > Use `/stickman` on `06-stickman-whiteboard-short`, scaffold into `renders/stickman-demo`, render 10s test, confirm planted feet and bottom-380px safe-zone captions in QA, and generate `YOUTUBE_UPLOAD_PACKAGE.md`.
+
+## 7. Two-Character 3D / Sketch Comedy (`experiments/07-two-character-comedy-short` & 10-Min Sample)
+- **Format**: `9:16` (`10s` hook) or `16:9` (`10m` full sketch) · **Stack**: local `three.js` (`node_modules/three`) + `edge-tts` + `FFmpeg`
+- **Paste into Claude / Antigravity**:
+  > Follow `docs/SAMPLE_PROMPTS.md` (`#1`) using `docs/SAMPLE_COMEDY_SCRIPT_10MIN.md`, run `benchmark_hardware_render`, compile with `style="3d"`, verify `test-10s.mp4` + `contact_sheet.png` pixels first, then render the full cut and generate `YOUTUBE_UPLOAD_PACKAGE.md`.
